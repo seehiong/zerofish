@@ -1,0 +1,177 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-display: 'Outfit', system-ui, -apple-system, sans-serif;
+    --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  }
+
+  html,
+  body,
+  #root {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    background-color: #06131c;
+    font-family: var(--font-sans);
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-mono-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Subtle custom scrollbar for level selector */
+.reef-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.reef-scroll::-webkit-scrollbar-track {
+  background: rgba(6, 19, 28, 0.6);
+}
+
+.reef-scroll::-webkit-scrollbar-thumb {
+  background: rgba(94, 179, 198, 0.3);
+  border-radius: 9999px;
+}
+
+.reef-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(94, 179, 198, 0.55);
+}
+
+/* Interface made from the game's own materials: the board's slate tiles with their
+   cyan inlay, and the brass of the Oceanic Core. */
+:root {
+  --plaque-h: 5.5rem;
+  --edge-top: max(0.5rem, env(safe-area-inset-top));
+  --edge-bottom: max(0.625rem, env(safe-area-inset-bottom));
+  --edge-left: max(0.5rem, env(safe-area-inset-left));
+  --edge-right: max(0.5rem, env(safe-area-inset-right));
+}
+
+.reef-slab {
+  background: linear-gradient(#17394c, #0b202d);
+  border: 3px solid #b08b57;
+  border-radius: 10px;
+  box-shadow:
+    inset 0 0 0 2px #061621,
+    inset 0 0 0 3px rgba(125, 211, 252, 0.28),
+    0 5px 0 #4d3a20,
+    0 10px 18px rgba(0, 0, 0, 0.45);
+}
+
+.reef-slot {
+  background: #061621;
+  border-radius: 9px;
+  box-shadow:
+    inset 0 2px 4px rgba(0, 0, 0, 0.8),
+    0 1px 0 rgba(125, 211, 252, 0.3);
+}
+
+.reef-chosen {
+  background: linear-gradient(#f3cd78, #cf9438);
+  color: #1d1204;
+}
+
+.reef-key {
+  border-radius: 9px;
+  border: 2px solid #0a1c28;
+  cursor: pointer;
+  transition: transform 70ms, box-shadow 70ms;
+}
+
+.reef-key-tile {
+  color: #f1f9fc;
+  background: linear-gradient(#2a6985, #173f56);
+  box-shadow:
+    inset 0 0 0 2px rgba(125, 211, 252, 0.42),
+    0 5px 0 #081a26,
+    0 8px 10px rgba(0, 0, 0, 0.35);
+}
+
+.reef-key-quiet {
+  color: #d5e6ee;
+  background: linear-gradient(#17394c, #0f2938);
+  box-shadow:
+    inset 0 0 0 2px rgba(125, 211, 252, 0.2),
+    0 5px 0 #061621,
+    0 8px 10px rgba(0, 0, 0, 0.35);
+}
+
+.reef-key-brass {
+  color: #1d1204;
+  border-color: #4d3110;
+  background: linear-gradient(#f7d27c, #d0923a);
+  box-shadow:
+    inset 0 0 0 2px rgba(255, 240, 200, 0.6),
+    0 5px 0 #6d4713,
+    0 8px 10px rgba(0, 0, 0, 0.35);
+}
+
+.reef-key:hover:not(:disabled) {
+  filter: brightness(1.1);
+}
+
+.reef-key:active:not(:disabled) {
+  transform: translateY(4px);
+  box-shadow:
+    inset 0 0 0 2px rgba(125, 211, 252, 0.42),
+    0 1px 0 #061621;
+}
+
+.reef-key:disabled {
+  cursor: default;
+}
+
+button:focus-visible,
+input:focus-visible {
+  outline: 3px solid #fde68a;
+  outline-offset: 2px;
+}
+
+/* Words standing directly on the 3D scene. */
+.reef-title {
+  color: #f7d27c;
+  text-shadow:
+    0 2px 0 #b57c2c,
+    0 4px 0 #6d4713,
+    0 7px 12px rgba(0, 0, 0, 0.6);
+}
+
+.reef-on-scene {
+  text-shadow:
+    0 1px 2px #04101a,
+    0 0 8px #04101a;
+}
+
+/* The rule or the piece changed: draw the eye to its plaque once. */
+@keyframes plaque-change {
+  40% {
+    transform: scale(1.16);
+  }
+}
+
+.plaque-change {
+  animation: plaque-change 380ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .plaque-change {
+    animation: none;
+  }
+
+  .reef-key {
+    transition: none;
+  }
+}
