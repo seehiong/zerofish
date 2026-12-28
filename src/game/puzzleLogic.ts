@@ -240,24 +240,38 @@ export function generateLevelBoard(config: LevelConfig, rng: () => number): Tile
   for (const [x, y] of numberPairs) {
     flatValues.push(x, y);
   }
-  shuffleInPlace(flatValues, rng);
 
-  const tiles: TileModel[] = cells.map((cell, idx) => ({
-    id: `tile-${config.level}-${idx}`,
-    row: cell.row,
-    col: cell.col,
-    value: flatValues[idx],
-    cleared: false,
-  }));
+  // Guarantee multiple valid opening moves so players don't hit an immediate reshuffle
+  const targetOpeningMoves = Math.min(4, Math.max(2, Math.floor(pairCount / 2)));
+  const minOpeningMoves = Math.min(3, pairCount);
+  let bestTiles: TileModel[] = [];
+  let bestMoveCount = -1;
 
-  // Guarantee at least 2 valid opening moves
-  const initialMoves = findValidMoves(tiles, config.rows, config.cols, config.initialPiece, config.matchRule);
-  if (initialMoves.length >= 2) {
-    return tiles;
+  for (let attempt = 0; attempt < 24; attempt++) {
+    shuffleInPlace(flatValues, rng);
+    const candidate: TileModel[] = cells.map((cell, idx) => ({
+      id: `tile-${config.level}-${idx}`,
+      row: cell.row,
+      col: cell.col,
+      value: flatValues[idx],
+      cleared: false,
+    }));
+    const moveCount = findValidMoves(candidate, config.rows, config.cols, config.initialPiece, config.matchRule).length;
+    if (moveCount > bestMoveCount) {
+      bestMoveCount = moveCount;
+      bestTiles = candidate;
+    }
+    if (moveCount >= targetOpeningMoves) {
+      return candidate;
+    }
+  }
+
+  if (bestMoveCount >= minOpeningMoves) {
+    return bestTiles;
   }
 
   return reshuffleBoardForValidMoves(
-    tiles,
+    bestTiles,
     config.rows,
     config.cols,
     config.hasCenterHole,
@@ -269,7 +283,7 @@ export function generateLevelBoard(config: LevelConfig, rng: () => number): Tile
 
 /**
  * Auto-reshuffles remaining active tiles and repositions them onto board cells
- * so that at least one (and up to 3) guaranteed unblocked legal chess moves exist.
+ * so that multiple guaranteed unblocked legal chess moves exist (up to 3 when >= 6 tiles remain).
  */
 export function reshuffleBoardForValidMoves(
   tiles: TileModel[],
@@ -283,9 +297,18 @@ export function reshuffleBoardForValidMoves(
   const active = tiles.filter((t) => !t.cleared);
   if (active.length < 2) return tiles;
 
-  // Attempt 1: Quick in-place value shuffle on current positions (cleanest UX if positions support moves)
+  const targetMoves = Math.min(3, Math.floor(active.length / 2));
+  const beforeSig = active
+    .map((t) => `${t.row},${t.col}:${t.value}`)
+    .sort()
+    .join('|');
+
+  // Attempt 1: In-place value shuffle on current positions, requiring targetMoves distinct from before
   const currentCoords = active.map((t) => ({ row: t.row, col: t.col }));
-  for (let attempt = 0; attempt < 24; attempt++) {
+  let bestCandidate: TileModel[] | null = null;
+  let bestMoves = 0;
+
+  for (let attempt = 0; attempt < 48; attempt++) {
     const values = active.map((t) => t.value);
     shuffleInPlace(values, rng);
     const candidate = active.map((t, i) => ({
@@ -294,7 +317,18 @@ export function reshuffleBoardForValidMoves(
       col: currentCoords[i].col,
       value: values[i],
     }));
-    if (findValidMoves(candidate, rows, cols, piece, rule).length > 0) {
+    const sig = candidate
+      .map((t) => `${t.row},${t.col}:${t.value}`)
+      .sort()
+      .join('|');
+    if (sig === beforeSig) continue;
+
+    const moves = findValidMoves(candidate, rows, cols, piece, rule).length;
+    if (moves > bestMoves) {
+      bestMoves = moves;
+      bestCandidate = candidate;
+    }
+    if (moves >= targetMoves) {
       return candidate;
     }
   }
@@ -310,7 +344,7 @@ export function reshuffleBoardForValidMoves(
   const placedIds = new Set<string>();
 
   // Place up to 3 pairs on guaranteed immediate (unblockable!) chess moves
-  const targetGuaranteed = Math.min(valuePairs.length, 3);
+  const targetGuaranteed = Math.min(valuePairs.length, targetMoves);
   let guaranteedPlaced = 0;
 
   for (const [cA, cB] of chessPairs) {
@@ -328,7 +362,7 @@ export function reshuffleBoardForValidMoves(
     guaranteedPlaced++;
   }
 
-  // Place all remaining tiles onto remaining open playable cells (preferring central compact cells)
+  // Place all remaining tiles onto remaining open playable cells
   const remainingTiles = active.filter((t) => !placedIds.has(t.id));
   const remainingCells = allCells.filter((c) => !usedCellKeys.has(`${c.row},${c.col}`));
   shuffleInPlace(remainingCells, rng);
@@ -340,6 +374,12 @@ export function reshuffleBoardForValidMoves(
       row: cell.row,
       col: cell.col,
     });
+  }
+
+  // Safety check: if Attempt 1 actually found more moves than Attempt 2, return Attempt 1's best
+  const placedMoves = findValidMoves(placed, rows, cols, piece, rule).length;
+  if (bestCandidate && bestMoves > placedMoves) {
+    return bestCandidate;
   }
 
   return placed;

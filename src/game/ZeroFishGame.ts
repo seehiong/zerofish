@@ -1350,15 +1350,19 @@ export class ZeroFishGame {
       const worldPos = this.gridToWorld(nextModel.row, nextModel.col);
       tv.targetPos.set(worldPos.x, tv.baseY, worldPos.z);
       // Hop upward briefly so the player clearly sees the reposition
-      tv.group.position.y = tv.baseY + 0.55;
-      tv.state = 'default';
-      tv.topMat.map = this.tileAtlas.get(tv.model.value, 'default');
-      tv.topMat.needsUpdate = true;
+      tv.shakeTimer = 0;
+      tv.group.position.y = tv.baseY + 0.75;
     }
 
     this.audio.playReshuffle();
     this.haptics.reshuffle();
     this.showBanner('reshuffle', 'reshuffle', 1.9);
+    // Force texture + base material reset via setTileState for every reshuffled tile
+    this.tiles.forEach((tv) => {
+      if (!tv.model.cleared && !tv.clearing) {
+        this.setTileState(tv, 'default');
+      }
+    });
     this.refreshAllTileStates();
     this.emitHud();
   }
