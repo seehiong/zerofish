@@ -7,3 +7,4 @@ coverage/
 .env*
 .aistudio/
 dev-dist/
+node_modules

@@ -1,5 +1,9 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { LocalStore } from './persistence.js';
+import { GameTimer, type GameTimerOptions, type GameTimerPersistence } from './timer.js';
+export { LocalStore, GameTimer };
+export type { GameTimerOptions, GameTimerPersistence };
 export declare const INTERACTIVE_LAYER = 1;
 export interface EngineEntity {
     id: string;
@@ -37,6 +41,8 @@ export interface SeahillEngineOptions {
     studioEnvironment?: boolean;
     fogColor?: number;
     fogDensity?: number;
+    /** Optional namespace prefix for engine.storage keys (defaults to ''). */
+    storageNamespace?: string;
     /** Elapsed simulation time uses capped deltas; realElapsed uses uncapped deltas. */
     onUpdate?: (dt: number, elapsed: number, realElapsed: number) => void;
     onPointerDown?: (hit: PointerHit | null) => void;
@@ -58,7 +64,9 @@ export declare class SeahillEngine {
     readonly orbitControls: OrbitControls | null;
     readonly isSoftwareGl: boolean;
     readonly maxAnisotropy: number;
+    readonly storage: LocalStore;
     private readonly timer;
+    private readonly timers;
     private readonly raycaster;
     private readonly pointer;
     private readonly directionalLights;
@@ -91,6 +99,8 @@ export declare class SeahillEngine {
     addDirectionalLight(color: THREE.ColorRepresentation, intensity: number, position: THREE.Vector3, shadow?: DirectionalShadow): THREE.DirectionalLight;
     addEntity(entity: EngineEntity): void;
     removeEntity(id: string): void;
+    createTimer(options: GameTimerOptions): GameTimer;
+    removeTimer(timer: GameTimer): void;
     registerInteractive(obj: THREE.Object3D): void;
     unregisterInteractive(obj: THREE.Object3D): void;
     clearInteractive(): void;
@@ -114,4 +124,3 @@ export declare class SeahillEngine {
     private handleResize;
     dispose(): void;
 }
-export {};

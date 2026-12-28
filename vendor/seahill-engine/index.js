@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { LocalStore } from './persistence.js';
+import { GameTimer } from './timer.js';
+export { LocalStore, GameTimer };
 export const INTERACTIVE_LAYER = 1;
 const _shakeOffset = new THREE.Vector3();
 function detectSoftwareWebGL() {
@@ -32,7 +35,9 @@ export class SeahillEngine {
     orbitControls;
     isSoftwareGl;
     maxAnisotropy;
+    storage;
     timer = new THREE.Timer();
+    timers = new Set();
     raycaster = new THREE.Raycaster();
     pointer = new THREE.Vector2();
     directionalLights = new Set();
@@ -60,6 +65,7 @@ export class SeahillEngine {
     constructor(options) {
         this.options = options;
         this.container = options.container;
+        this.storage = new LocalStore(options.storageNamespace ?? '');
         this.isSoftwareGl = options.softwareGlFallback !== false && detectSoftwareWebGL();
         const width = Math.max(this.container.clientWidth, 1);
         const height = Math.max(this.container.clientHeight, 1);
@@ -202,6 +208,16 @@ export class SeahillEngine {
         existing.dispose?.();
         this.entities.delete(id);
     }
+    createTimer(options) {
+        const timer = new GameTimer(options);
+        this.timers.add(timer);
+        return timer;
+    }
+    removeTimer(timer) {
+        if (!this.timers.delete(timer))
+            return;
+        timer.dispose();
+    }
     registerInteractive(obj) {
         obj.layers.enable(INTERACTIVE_LAYER);
         this.interactiveObjects.add(obj);
@@ -294,9 +310,12 @@ export class SeahillEngine {
         else if (!this.options.camera) {
             this.updateCamera(dt);
         }
-        // Update entities and game callback
+        // Update entities, engine timers, and game callback
         this.entities.forEach((entity) => {
             entity.update?.(dt, this.elapsed);
+        });
+        Array.from(this.timers).forEach((timer) => {
+            timer.tick(dt);
         });
         this.options.onUpdate?.(dt, this.elapsed, this.timer.getElapsed());
         if (!this.running || this.disposed)
@@ -410,6 +429,8 @@ export class SeahillEngine {
             entity.dispose?.();
         });
         this.entities.clear();
+        this.timers.forEach((timer) => timer.dispose());
+        this.timers.clear();
         this.interactiveObjects.clear();
         this.orbitControls?.dispose();
         for (const light of this.directionalLights) {

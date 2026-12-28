@@ -1,9 +1,22 @@
-import { BossNameKey, ChessPiece, LevelConfig, MatchRule } from './types';
+import { BossNameKey, ChessPiece, LevelConfig, MatchRule, PaceMode } from './types';
 
 export const MAX_LEVEL = 999;
 export const STUN_DURATION_SECONDS = 4.0;
 export const JELLYFISH_STUN_SECONDS = 2.0;
 export const STARTING_LIVES = 3;
+
+export const RELAXED_START_GRACE_SECONDS = 5.0;
+export const NORMAL_START_GRACE_SECONDS = 2.5;
+export const RELAXED_STUN_SECONDS = 6.0;
+export const RELAXED_JELLYFISH_STUN_SECONDS = 3.5;
+export const RELAXED_SPEED_MULT = 0.55;
+export const RELAXED_SPAWN_INTERVAL_MULT = 1.4;
+export const RELAXED_STARTING_DEFENSE = 2;
+export const RELAXED_POST_HIT_STUN_SECONDS = 2.5;
+
+export function getEffectiveFishSpeed(baseSpeed: number, pace: PaceMode): number {
+  return pace === 'relaxed' ? Number((baseSpeed * RELAXED_SPEED_MULT).toFixed(2)) : baseSpeed;
+}
 
 const PIECES: ChessPiece[] = ['rook', 'bishop', 'knight'];
 const RULES: MatchRule[] = ['same', 'sum10', 'sum12'];

@@ -8,6 +8,8 @@ export type ChessPiece = 'rook' | 'bishop' | 'knight';
 
 export type MovementMode = 'random' | 'fixed';
 
+export type PaceMode = 'relaxed' | 'normal';
+
 export type GamePhase = 'menu' | 'playing' | 'paused' | 'stretch' | 'victory' | 'gameover';
 
 export type StretchDanceStyle = 'conga' | 'leaps' | 'chorus';
@@ -95,11 +97,13 @@ export interface HudSnapshot {
   matchRule: MatchRule;
   activePiece: ChessPiece;
   movementMode: MovementMode;
+  paceMode: PaceMode;
   lives: number;
   maxLives: number;
   defense: number;
   stunRemaining: number;
   stunDuration: number;
+  startGraceRemaining: number;
   tilesRemaining: number;
   totalTiles: number;
   fishSpeed: number;
@@ -134,4 +138,9 @@ export interface SavedProgress {
   bestEndlessScore: number;
   totalScore: number;
   bestRunScore: number;
+}
+
+export interface SavedSettings {
+  paceMode: PaceMode;
+  movementMode: MovementMode;
 }

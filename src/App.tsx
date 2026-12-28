@@ -3,9 +3,9 @@ import { GameHud } from './components/GameHud';
 import { MainMenuOverlay } from './components/MainMenuOverlay';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { getTranslations, loadLanguage, saveLanguage } from './game/i18n';
-import { getTodayDateKey, MAX_LEVEL, STARTING_LIVES, STUN_DURATION_SECONDS } from './game/levels';
-import { loadProgress } from './game/storage';
-import { CameraMode, HudSnapshot, Language, MovementMode, SavedProgress } from './game/types';
+import { getTodayDateKey, MAX_LEVEL, RELAXED_STUN_SECONDS, STARTING_LIVES } from './game/levels';
+import { loadProgress, loadSettings, saveSettings } from './game/storage';
+import { CameraMode, HudSnapshot, Language, MovementMode, PaceMode, SavedProgress } from './game/types';
 import { ZeroFishGame } from './game/ZeroFishGame';
 
 const INITIAL_HUD: HudSnapshot = {
@@ -19,12 +19,14 @@ const INITIAL_HUD: HudSnapshot = {
   rows: 3,
   matchRule: 'same',
   activePiece: 'rook',
-  movementMode: 'random',
+  movementMode: 'fixed',
+  paceMode: 'relaxed',
   lives: STARTING_LIVES,
   maxLives: STARTING_LIVES,
   defense: 0,
   stunRemaining: 0,
-  stunDuration: STUN_DURATION_SECONDS,
+  stunDuration: RELAXED_STUN_SECONDS,
+  startGraceRemaining: 0,
   tilesRemaining: 12,
   totalTiles: 12,
   fishSpeed: 0.62,
@@ -53,7 +55,8 @@ export default function App() {
 
   const [hud, setHud] = useState<HudSnapshot>(INITIAL_HUD);
   const [progress, setProgress] = useState<SavedProgress>(() => loadProgress());
-  const [movementMode, setMovementMode] = useState<MovementMode>('random');
+  const [movementMode, setMovementMode] = useState<MovementMode>(() => loadSettings().movementMode);
+  const [paceMode, setPaceMode] = useState<PaceMode>(() => loadSettings().paceMode);
   const [language, setLanguage] = useState<Language>(() => loadLanguage());
   const [dockCollapsed, setDockCollapsed] = useState(true);
   const [webglLost, setWebglLost] = useState(false);
@@ -63,6 +66,16 @@ export default function App() {
   const handleLanguageChange = useCallback((nextLang: Language) => {
     setLanguage(nextLang);
     saveLanguage(nextLang);
+  }, []);
+
+  const handleMovementModeChange = useCallback((nextMode: MovementMode) => {
+    setMovementMode(nextMode);
+    saveSettings({ movementMode: nextMode });
+  }, []);
+
+  const handlePaceModeChange = useCallback((nextPace: PaceMode) => {
+    setPaceMode(nextPace);
+    saveSettings({ paceMode: nextPace });
   }, []);
 
   useEffect(() => {
@@ -138,23 +151,23 @@ export default function App() {
   const handleStartLevel = useCallback(
     (level: number) => {
       setControlsDrawerOpen(false);
-      gameRef.current?.startLevel(level, movementMode);
+      gameRef.current?.startLevel(level, movementMode, paceMode);
       setProgress(loadProgress());
     },
-    [movementMode, setControlsDrawerOpen],
+    [movementMode, paceMode, setControlsDrawerOpen],
   );
 
   const handleStartDaily = useCallback(() => {
     setControlsDrawerOpen(false);
-    gameRef.current?.startDailyChallenge(movementMode);
+    gameRef.current?.startDailyChallenge(movementMode, paceMode);
     setProgress(loadProgress());
-  }, [movementMode, setControlsDrawerOpen]);
+  }, [movementMode, paceMode, setControlsDrawerOpen]);
 
   const handleStartEndless = useCallback(() => {
     setControlsDrawerOpen(false);
-    gameRef.current?.startEndlessMode(movementMode);
+    gameRef.current?.startEndlessMode(movementMode, paceMode);
     setProgress(loadProgress());
-  }, [movementMode, setControlsDrawerOpen]);
+  }, [movementMode, paceMode, setControlsDrawerOpen]);
 
   const handleReturnMenu = useCallback(() => {
     setControlsDrawerOpen(false);
@@ -186,13 +199,13 @@ export default function App() {
   const handleRestart = useCallback(() => {
     setControlsDrawerOpen(false);
     if (hud.gameMode === 'daily') {
-      gameRef.current?.startDailyChallenge(movementMode);
+      gameRef.current?.startDailyChallenge(movementMode, paceMode);
     } else if (hud.gameMode === 'endless') {
-      gameRef.current?.startEndlessMode(movementMode);
+      gameRef.current?.startEndlessMode(movementMode, paceMode);
     } else {
-      gameRef.current?.startLevel(hud.level, movementMode);
+      gameRef.current?.startLevel(hud.level, movementMode, paceMode);
     }
-  }, [hud.gameMode, hud.level, movementMode, setControlsDrawerOpen]);
+  }, [hud.gameMode, hud.level, movementMode, paceMode, setControlsDrawerOpen]);
 
   const handleTogglePause = useCallback(() => {
     setControlsDrawerOpen(false);
@@ -215,8 +228,8 @@ export default function App() {
   const handleNextLevel = useCallback(() => {
     setControlsDrawerOpen(false);
     const next = Math.min(MAX_LEVEL, hud.level + 1);
-    gameRef.current?.startLevel(next, movementMode);
-  }, [hud.level, movementMode, setControlsDrawerOpen]);
+    gameRef.current?.startLevel(next, movementMode, paceMode);
+  }, [hud.level, movementMode, paceMode, setControlsDrawerOpen]);
 
   return (
     <main
@@ -257,8 +270,10 @@ export default function App() {
         <MainMenuOverlay
           progress={progress}
           movementMode={movementMode}
+          paceMode={paceMode}
           language={language}
-          onMovementModeChange={setMovementMode}
+          onMovementModeChange={handleMovementModeChange}
+          onPaceModeChange={handlePaceModeChange}
           onLanguageChange={handleLanguageChange}
           onStartLevel={handleStartLevel}
           onStartDaily={handleStartDaily}

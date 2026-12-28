@@ -206,6 +206,17 @@ export const GameHud: React.FC<GameHudProps> = ({
         </div>
       )}
 
+      {/* Start grace countdown (non-blocking) when no event banner is showing */}
+      {hud.phase === 'playing' && hud.startGraceRemaining > 0 && !hud.banner && (
+        <div
+          role="status"
+          className="fixed top-[35.5%] left-1/2 -translate-x-1/2 -translate-y-1/2 w-max max-w-[94vw] sm:top-[calc(var(--edge-top)+var(--plaque-h)+0.75rem)] sm:left-auto sm:right-[var(--edge-right)] sm:translate-x-0 sm:translate-y-0 sm:max-w-[30vw] z-15 pointer-events-none px-3 py-1 rounded-lg border-2 border-teal-400/50 text-teal-100 text-base leading-snug font-bold text-center"
+          style={{ backgroundColor: 'rgba(6, 20, 31, 0.94)' }}
+        >
+          {t.getReadyBanner(Math.ceil(hud.startGraceRemaining))}
+        </div>
+      )}
+
       {/* Event message: in the gap between the core and the board on phones, under the piece on wide screens */}
       {hud.banner && hud.phase === 'playing' && (
         <div

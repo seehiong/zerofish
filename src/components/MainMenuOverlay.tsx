@@ -5,8 +5,8 @@ import {
   getLocalizedRuleLabel,
   getTranslations,
 } from '../game/i18n';
-import { getLevelConfig, getRuleFormula, getTodayDateKey, MAX_LEVEL } from '../game/levels';
-import { Language, MovementMode, SavedProgress } from '../game/types';
+import { getEffectiveFishSpeed, getLevelConfig, getRuleFormula, getTodayDateKey, MAX_LEVEL } from '../game/levels';
+import { Language, MovementMode, PaceMode, SavedProgress } from '../game/types';
 import { ChessPieceGlyph } from './ChessPieceGlyph';
 import { PWAInstallButton } from './PWAInstallButton';
 import { LanguageSwitch, ReefKey, ReefSwitch } from './ReefUi';
@@ -14,8 +14,10 @@ import { LanguageSwitch, ReefKey, ReefSwitch } from './ReefUi';
 interface MainMenuOverlayProps {
   progress: SavedProgress;
   movementMode: MovementMode;
+  paceMode: PaceMode;
   language: Language;
   onMovementModeChange: (mode: MovementMode) => void;
+  onPaceModeChange: (mode: PaceMode) => void;
   onLanguageChange: (lang: Language) => void;
   onStartLevel: (level: number) => void;
   onStartDaily: () => void;
@@ -27,8 +29,10 @@ type MenuView = 'main' | 'jump' | 'rules';
 export const MainMenuOverlay: React.FC<MainMenuOverlayProps> = ({
   progress,
   movementMode,
+  paceMode,
   language,
   onMovementModeChange,
+  onPaceModeChange,
   onLanguageChange,
   onStartLevel,
   onStartDaily,
@@ -84,7 +88,7 @@ export const MainMenuOverlay: React.FC<MainMenuOverlayProps> = ({
           <div className="w-full max-w-md mx-auto [@media(orientation:landscape)_and_(max-height:560px)]:mx-0 [@media(orientation:landscape)_and_(max-height:560px)]:flex-[1.35] flex flex-col gap-3.5">
             <ReefKey tone="brass" onClick={() => onStartLevel(defaultLevel)} className="w-full min-h-16! text-2xl!">
               <Play className="w-6 h-6 fill-current" />
-              {t.playLevel(defaultLevel)}
+              {defaultLevel > 1 ? t.continueLevel(defaultLevel) : t.playLevel(defaultLevel)}
             </ReefKey>
 
             <div className="grid grid-cols-2 gap-x-3 gap-y-3.5">
@@ -131,13 +135,23 @@ export const MainMenuOverlay: React.FC<MainMenuOverlayProps> = ({
             </div>
 
             <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-2">
+              <span className="reef-on-scene font-display text-lg font-semibold text-slate-50">{t.paceModeLabel}</span>
+              <ReefSwitch
+                label={t.paceModeLabel}
+                value={paceMode}
+                choices={[
+                  { value: 'relaxed', label: t.relaxed },
+                  { value: 'normal', label: t.normal },
+                ]}
+                onChange={onPaceModeChange}
+              />
               <span className="reef-on-scene font-display text-lg font-semibold text-slate-50">{t.pieceModeLabel}</span>
               <ReefSwitch
                 label={t.pieceModeLabel}
                 value={movementMode}
                 choices={[
-                  { value: 'random', label: t.random },
                   { value: 'fixed', label: t.fixed },
+                  { value: 'random', label: t.random },
                 ]}
                 onChange={onMovementModeChange}
               />
@@ -193,7 +207,7 @@ export const MainMenuOverlay: React.FC<MainMenuOverlayProps> = ({
                 {movementMode === 'random'
                   ? t.randomPieces
                   : getLocalizedPieceLabel(jumpConfig.initialPiece, language)}{' '}
-                · {t.speedLabel(jumpConfig.fishSpeed.toFixed(2))}
+                · {t.speedLabel(getEffectiveFishSpeed(jumpConfig.fishSpeed, paceMode).toFixed(2))}
               </div>
             </div>
 

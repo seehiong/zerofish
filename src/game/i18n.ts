@@ -1,28 +1,22 @@
 import { BossNameKey, ChessPiece, HudBanner, Language, MatchRule, StretchDanceStyle } from './types';
+import { gameStore } from './storage';
 
 const LANG_STORAGE_KEY = 'zerofish_lang_v1';
 
 export function loadLanguage(): Language {
-  try {
-    const saved = window.localStorage.getItem(LANG_STORAGE_KEY);
-    if (saved === 'zh' || saved === 'en') return saved;
-  } catch {
-    // Ignore storage access errors
-  }
+  const saved = gameStore.getRaw(LANG_STORAGE_KEY);
+  if (saved === 'zh' || saved === 'en') return saved;
   return 'en';
 }
 
 export function saveLanguage(lang: Language): void {
-  try {
-    window.localStorage.setItem(LANG_STORAGE_KEY, lang);
-  } catch {
-    // Ignore storage access errors
-  }
+  gameStore.setRaw(LANG_STORAGE_KEY, lang);
 }
 
 export interface Translations {
   subtitle: (cleared: number, max: number) => string;
   playLevel: (level: number) => string;
+  continueLevel: (level: number) => string;
   dailyChallenge: string;
   dailyDoneToday: string;
   dailyStreakShort: (streak: number) => string;
@@ -33,6 +27,10 @@ export interface Translations {
   pieceModeLabel: string;
   random: string;
   fixed: string;
+  paceModeLabel: string;
+  relaxed: string;
+  normal: string;
+  getReadyBanner: (seconds: number) => string;
   back: string;
   close: string;
   installApp: string;
@@ -166,6 +164,7 @@ export interface Translations {
 const EN: Translations = {
   subtitle: (cleared, max) => `Reef Puzzle Defense · ${cleared}/${max} Cleared`,
   playLevel: (level) => `Play Level ${level}`,
+  continueLevel: (level) => `Continue Level ${level}`,
   dailyChallenge: 'Daily Challenge',
   dailyDoneToday: 'Cleared Today',
   dailyStreakShort: (streak) => `${streak}d streak`,
@@ -176,6 +175,10 @@ const EN: Translations = {
   pieceModeLabel: 'Chess piece',
   random: 'Random',
   fixed: 'Fixed',
+  paceModeLabel: 'Pace',
+  relaxed: 'Relaxed',
+  normal: 'Normal',
+  getReadyBanner: (seconds) => `Get Ready · ${seconds}s`,
   back: 'Back',
   close: 'Got It',
   installApp: 'Install App',
@@ -317,6 +320,7 @@ const EN: Translations = {
 const ZH: Translations = {
   subtitle: (cleared, max) => `深海数字棋防守 · 已通关 ${cleared}/${max}`,
   playLevel: (level) => `开始第 ${level} 关`,
+  continueLevel: (level) => `继续第 ${level} 关`,
   dailyChallenge: '每日挑战',
   dailyDoneToday: '今日已完成',
   dailyStreakShort: (streak) => `连胜 ${streak} 天`,
@@ -327,6 +331,10 @@ const ZH: Translations = {
   pieceModeLabel: '棋子',
   random: '随机',
   fixed: '固定',
+  paceModeLabel: '节奏',
+  relaxed: '轻松',
+  normal: '标准',
+  getReadyBanner: (seconds) => `准备开始 · ${seconds} 秒`,
   back: '返回',
   close: '知道了',
   installApp: '安装应用',

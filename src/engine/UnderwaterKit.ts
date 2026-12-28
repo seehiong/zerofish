@@ -531,7 +531,7 @@ function createAnimatedCreatureRig(
 }
 
 /**
- * Drop-in GLB-backed fish factory matching `createSpecialFish` / `createProceduralFish`.
+ * Builds a fish from its GLB model.
  */
 export function createKitFish(
   kind: Exclude<FishKind, 'boss'>,
@@ -550,7 +550,7 @@ export function createKitFish(
 }
 
 /**
- * Drop-in GLB-backed giant reef boss factory matching `createProceduralBoss`.
+ * Builds a giant reef boss from its GLB model.
  */
 export function createKitBoss(nameKey: BossNameKey, scale = 1.65): ProceduralFishRig {
   return createAnimatedCreatureRig(`boss_${nameKey}` as ModelKey, scale, {

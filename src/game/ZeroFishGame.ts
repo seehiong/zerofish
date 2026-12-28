@@ -16,7 +16,7 @@ import {
   createKitOceanicCore,
   preloadUnderwaterKit,
 } from '../engine/UnderwaterKit';
-import { SeahillEngine, type PointerHit } from '../../vendor/seahill-engine/index.js';
+import { GameTimer, SeahillEngine, type PointerHit } from '../../vendor/seahill-engine/index.js';
 import {
   createSeededRng,
   getDailyChallengeConfig,
@@ -27,7 +27,15 @@ import {
   getBiomeForLevel,
   getCoreTierForLevel,
   JELLYFISH_STUN_SECONDS,
+  NORMAL_START_GRACE_SECONDS,
   pickRandomPiece,
+  RELAXED_JELLYFISH_STUN_SECONDS,
+  RELAXED_POST_HIT_STUN_SECONDS,
+  RELAXED_SPAWN_INTERVAL_MULT,
+  RELAXED_SPEED_MULT,
+  RELAXED_START_GRACE_SECONDS,
+  RELAXED_STARTING_DEFENSE,
+  RELAXED_STUN_SECONDS,
   STARTING_LIVES,
   STUN_DURATION_SECONDS,
 } from './levels';
@@ -60,6 +68,7 @@ import {
   HudSnapshot,
   LevelConfig,
   MovementMode,
+  PaceMode,
   StretchDanceStyle,
   TileModel,
 } from './types';
@@ -151,17 +160,20 @@ export class ZeroFishGame {
   private score = 0;
   private bankedRunScore = 0;
   private activePiece: ChessPiece = 'rook';
-  private movementMode: MovementMode = 'random';
+  private movementMode: MovementMode = 'fixed';
+  private paceMode: PaceMode = 'relaxed';
   private lives = STARTING_LIVES;
   private defense = 0;
   private stunRemaining = 0;
+  private startGraceTimer = 0;
   private combo = 0;
   private comboTimer = 0;
   private sonarCharge = 0;
   private matchesCleared = 0;
   private reshuffleCount = 0;
   private elapsedSeconds = 0;
-  private continuousPlaySeconds = 0;
+  private phaseBeforeStretch: GamePhase = 'playing';
+  private readonly playTimer: GameTimer;
   private stretchDanceIndex = 0;
   private stretchPromptIndex = 0;
   private stretchElapsed = 0;
@@ -240,6 +252,18 @@ export class ZeroFishGame {
     this.audio.playBgm('menu');
     this.updateCameraFraming(true);
     this.engine.warmShaders();
+    this.playTimer = this.engine.createTimer({
+      durationSeconds: STRETCH_INTERVAL_SECONDS,
+      autoStart: true,
+      repeat: false,
+      onTimeUp: () => this.handlePlayTimerUp(),
+      persistence: {
+        store: this.engine.storage,
+        key: 'zerofish_play_timer_v1',
+        saveIntervalSeconds: 5,
+      },
+    });
+    this.syncPauseState();
     this.engine.start();
     document.addEventListener('visibilitychange', this.handleVisibilityChange);
     GESTURE_EVENTS.forEach((type) => window.addEventListener(type, this.handleGesture, true));
@@ -285,25 +309,43 @@ export class ZeroFishGame {
     this.menuDemoFish.length = 0;
   }
 
-  public startLevel(levelNum: number, mode?: MovementMode): void {
+  private getStunDuration(isJellyfish = false): number {
+    if (this.paceMode === 'relaxed') {
+      return isJellyfish ? RELAXED_JELLYFISH_STUN_SECONDS : RELAXED_STUN_SECONDS;
+    }
+    return isJellyfish ? JELLYFISH_STUN_SECONDS : STUN_DURATION_SECONDS;
+  }
+
+  private getSpeedMult(): number {
+    return this.paceMode === 'relaxed' ? RELAXED_SPEED_MULT : 1.0;
+  }
+
+  private getSpawnInterval(): number {
+    return this.config.spawnInterval * (this.paceMode === 'relaxed' ? RELAXED_SPAWN_INTERVAL_MULT : 1.0);
+  }
+
+  public startLevel(levelNum: number, mode?: MovementMode, pace?: PaceMode): void {
     this.gameMode = 'campaign';
     if (mode) this.movementMode = mode;
+    if (pace) this.paceMode = pace;
     const cfg = getLevelConfig(levelNum);
     saveLastPlayedLevel(cfg.level);
     this.beginSession(cfg, cfg.level * 9973 + 42);
   }
 
-  public startDailyChallenge(mode?: MovementMode): void {
+  public startDailyChallenge(mode?: MovementMode, pace?: PaceMode): void {
     this.gameMode = 'daily';
     if (mode) this.movementMode = mode;
+    if (pace) this.paceMode = pace;
     const daily = getDailyChallengeConfig();
     this.dailyDateKey = daily.dateKey;
     this.beginSession(daily.config, daily.seed);
   }
 
-  public startEndlessMode(mode?: MovementMode): void {
+  public startEndlessMode(mode?: MovementMode, pace?: PaceMode): void {
     this.gameMode = 'endless';
     if (mode) this.movementMode = mode;
+    if (pace) this.paceMode = pace;
     this.endlessWave = 1;
     const cfg = getEndlessWaveConfig(1);
     const seed = Math.floor(Date.now() % 1000000) + 17;
@@ -327,8 +369,10 @@ export class ZeroFishGame {
         ? pickRandomPiece(this.config.initialPiece, this.pieceRng)
         : this.config.initialPiece;
     this.lives = STARTING_LIVES;
-    this.defense = 0;
+    this.defense = this.paceMode === 'relaxed' ? RELAXED_STARTING_DEFENSE : 0;
     this.stunRemaining = 0;
+    this.startGraceTimer =
+      this.paceMode === 'relaxed' ? RELAXED_START_GRACE_SECONDS : NORMAL_START_GRACE_SECONDS;
     this.combo = 0;
     this.comboTimer = 0;
     this.sonarCharge = 0;
@@ -361,7 +405,7 @@ export class ZeroFishGame {
     this.buildBoard3D(tileModels);
 
     this.phase = 'playing';
-    this.syncAudioPause();
+    this.syncPauseState();
     this.controlsOpen = false;
     this.bossDefeatedThisWave = false;
 
@@ -371,8 +415,7 @@ export class ZeroFishGame {
       this.spawnTimer = 2.6;
     } else {
       this.audio.playBgm('reef', this.gameMode === 'endless' ? this.endlessWave % 2 : this.config.level % 2);
-      this.spawnTimer = 1.1; // First fish enters promptly so action starts immediately
-      this.spawnFishWaveMember();
+      this.spawnTimer = 0.2;
     }
 
     this.updateCameraFraming(false);
@@ -384,9 +427,8 @@ export class ZeroFishGame {
     this.audio.stopDanceMusic();
     this.clearPartyFish();
     this.phase = 'menu';
-    this.syncAudioPause();
+    this.syncPauseState();
     this.controlsOpen = false;
-    this.continuousPlaySeconds = 0;
     this.selectedTileId = null;
     this.hoveredTileId = null;
     this.reachableIds.clear();
@@ -409,6 +451,7 @@ export class ZeroFishGame {
     if (open) {
       this.hoveredTileId = null;
     }
+    this.syncPauseState();
     this.updateCameraFraming(false);
   }
 
@@ -420,34 +463,50 @@ export class ZeroFishGame {
     if (this.phase !== 'playing' && this.phase !== 'paused') return;
     this.controlsOpen = false;
     this.phase = paused ? 'paused' : 'playing';
-    this.syncAudioPause();
+    this.syncPauseState();
     this.updateCameraFraming(false);
     this.emitHud();
   }
 
-  private syncAudioPause(): void {
-    this.audio.setSuspended(document.hidden || this.phase === 'paused');
+  private syncPauseState(): void {
+    const isPaused = document.hidden || this.phase === 'paused';
+    this.audio.setSuspended(isPaused);
+    if (isPaused || this.controlsOpen || this.phase === 'stretch') {
+      this.playTimer.pause();
+    } else {
+      this.playTimer.resume();
+    }
+  }
+
+  private handlePlayTimerUp(): void {
+    if (this.phase !== 'stretch' && this.phase !== 'paused') {
+      this.triggerStretchBreak();
+    }
   }
 
   private readonly handleGesture = (): void => this.audio.unlockOnGesture();
 
   private readonly handleVisibilityChange = (): void => {
     if (document.hidden && this.phase === 'playing') this.setPaused(true);
-    else this.syncAudioPause();
+    else this.syncPauseState();
   };
 
   public triggerStretchBreak(): void {
-    if (this.phase !== 'playing' && this.phase !== 'paused') return;
+    if (this.phase === 'stretch') return;
+    this.phaseBeforeStretch = this.phase === 'paused' ? 'playing' : this.phase;
     this.controlsOpen = false;
     this.phase = 'stretch';
-    this.syncAudioPause();
+    this.syncPauseState();
     this.stretchElapsed = 0;
     this.stretchConfettiTimer = 0.25;
     this.stretchDanceIndex = Math.floor(Math.random() * DANCE_STYLES.length);
     this.stretchPromptIndex = Math.floor(Math.random() * STRETCH_PROMPT_COUNT);
 
-    // Hide active combat wave fish in place so their exact positions are preserved on resume
+    // Hide active combat wave fish and menu demo fish in place so positions are preserved on resume
     this.fishes.forEach((f) => {
+      f.rig.group.visible = false;
+    });
+    this.menuDemoFish.forEach((f) => {
       f.rig.group.visible = false;
     });
 
@@ -475,8 +534,13 @@ export class ZeroFishGame {
     this.fishes.forEach((f) => {
       f.rig.group.visible = true;
     });
-    this.continuousPlaySeconds = 0;
-    this.phase = 'playing';
+    this.menuDemoFish.forEach((f) => {
+      f.rig.group.visible = true;
+    });
+    this.phase = this.phaseBeforeStretch;
+    this.playTimer.reset();
+    this.playTimer.start();
+    this.syncPauseState();
     this.updateCameraFraming(false);
     this.emitHud();
   }
@@ -591,7 +655,7 @@ export class ZeroFishGame {
       f.pos.y = f.kind === 'boss' ? 1.4 : Math.max(0.55, Math.min(2.0, f.pos.y));
       f.pos.z = Math.max(CORE_POS.z - 8.2, f.pos.z);
       f.rig.group.position.copy(f.pos);
-      f.stunRemaining = f.kind === 'jellyfish' ? JELLYFISH_STUN_SECONDS : STUN_DURATION_SECONDS;
+      f.stunRemaining = this.getStunDuration(f.kind === 'jellyfish');
       f.rig.setStunned(true);
     }
 
@@ -1067,9 +1131,9 @@ export class ZeroFishGame {
       this.sonarCharge = Math.min(100, this.sonarCharge + chargeGain);
     }
 
-    // Unlimited +1 DEF per match & 4-second stun on all fish!
+    // Unlimited +1 DEF per match & stun on all fish!
     this.defense += 1;
-    this.stunRemaining = STUN_DURATION_SECONDS;
+    this.stunRemaining = this.getStunDuration(false);
     this.core.setDefenseVisual(this.defense);
     this.core.pulseImpact(true);
 
@@ -1103,10 +1167,10 @@ export class ZeroFishGame {
       this.haptics.koiBonus();
     }
 
-    // Apply per-fish stun (Moon Jellyfish resists down to 2.0s; others stun for 4.0s)
+    // Apply per-fish stun (Moon Jellyfish resists down to reduced stun)
     for (const f of this.fishes) {
       if (f.attacked) continue;
-      f.stunRemaining = f.kind === 'jellyfish' ? JELLYFISH_STUN_SECONDS : STUN_DURATION_SECONDS;
+      f.stunRemaining = this.getStunDuration(f.kind === 'jellyfish');
       f.rig.setStunned(true);
     }
 
@@ -1218,10 +1282,10 @@ export class ZeroFishGame {
         f.pos.addScaledVector(_tmpDir, 3.5);
         f.rig.group.position.copy(f.pos);
       }
-      f.stunRemaining = f.kind === 'jellyfish' ? JELLYFISH_STUN_SECONDS : STUN_DURATION_SECONDS;
+      f.stunRemaining = this.getStunDuration(f.kind === 'jellyfish');
       f.rig.setStunned(true);
     }
-    this.stunRemaining = STUN_DURATION_SECONDS;
+    this.stunRemaining = this.getStunDuration(false);
 
     this.endlessWave += 1;
     this.config = getEndlessWaveConfig(this.endlessWave);
@@ -1364,7 +1428,7 @@ export class ZeroFishGame {
       kind: 'boss',
       rig,
       pos,
-      speed: Math.max(0.42, this.config.fishSpeed * 0.44),
+      speed: Math.max(0.42, this.config.fishSpeed * 0.44) * this.getSpeedMult(),
       phase: 0,
       swayAmp: 0.45,
       damage: 2,
@@ -1516,7 +1580,7 @@ export class ZeroFishGame {
       damage = 2;
     } else if (kind === 'dartfish') {
       scale = 0.94;
-      speedMult = 1.5;
+      speedMult = this.paceMode === 'relaxed' ? 1.2 : 1.5;
       damage = 1;
     } else if (kind === 'jellyfish') {
       scale = 1.02;
@@ -1542,7 +1606,7 @@ export class ZeroFishGame {
     const initialStun =
       this.stunRemaining > 0
         ? kind === 'jellyfish'
-          ? Math.min(this.stunRemaining, JELLYFISH_STUN_SECONDS)
+          ? Math.min(this.stunRemaining, this.getStunDuration(true))
           : this.stunRemaining
         : 0;
     if (initialStun > 0) {
@@ -1555,7 +1619,7 @@ export class ZeroFishGame {
       kind,
       rig,
       pos,
-      speed: this.config.fishSpeed * speedMult,
+      speed: this.config.fishSpeed * speedMult * this.getSpeedMult(),
       phase: rng() * Math.PI * 2,
       swayAmp: kind === 'dartfish' ? 0.16 : 0.28 + rng() * 0.22,
       damage,
@@ -1624,6 +1688,8 @@ export class ZeroFishGame {
         this.showBanner('damage', 'damage', 1.7, { lives: this.lives });
         if (this.lives <= 0) {
           this.handleGameOver();
+        } else if (this.paceMode === 'relaxed') {
+          this.applyRelaxedPostHitBreathingRoom(fish);
         }
       }
       this.emitHud();
@@ -1659,10 +1725,30 @@ export class ZeroFishGame {
 
       if (this.lives <= 0) {
         this.handleGameOver();
+      } else if (this.paceMode === 'relaxed') {
+        this.applyRelaxedPostHitBreathingRoom(fish);
       }
     }
 
     this.emitHud();
+  }
+
+  private applyRelaxedPostHitBreathingRoom(attacker: ActiveFish): void {
+    this.stunRemaining = Math.max(this.stunRemaining, RELAXED_POST_HIT_STUN_SECONDS);
+    for (const f of this.fishes) {
+      if (f === attacker || f.attacked) continue;
+      _tmpDir.subVectors(f.pos, CORE_HIT_TARGET);
+      if (_tmpDir.lengthSq() < 0.01) {
+        _tmpDir.set(0, 0.1, -1);
+      } else {
+        _tmpDir.normalize();
+      }
+      f.pos.addScaledVector(_tmpDir, 2.2);
+      f.pos.z = Math.max(CORE_POS.z - 8.2, f.pos.z);
+      f.rig.group.position.copy(f.pos);
+      f.stunRemaining = Math.max(f.stunRemaining, RELAXED_POST_HIT_STUN_SECONDS);
+      f.rig.setStunned(true);
+    }
   }
 
   private bankCurrentScore(): void {
@@ -1849,11 +1935,6 @@ export class ZeroFishGame {
     }
 
     this.elapsedSeconds += dt;
-    this.continuousPlaySeconds += dt;
-    if (this.continuousPlaySeconds >= STRETCH_INTERVAL_SECONDS) {
-      this.triggerStretchBreak();
-      return;
-    }
 
     // Hint timer
     if (this.hintTimer > 0) {
@@ -1886,13 +1967,28 @@ export class ZeroFishGame {
       this.stunRemaining = Math.max(0, this.stunRemaining - dt);
     }
 
+    // Initial start grace period: let the player inspect the board before fish approach
+    if (this.startGraceTimer > 0) {
+      this.startGraceTimer = Math.max(0, this.startGraceTimer - dt);
+      for (const f of this.fishes) {
+        if (!f.attacked) {
+          f.rig.updateSwim(dt, elapsed, f.speed * 0.5, false, f.phase);
+        }
+      }
+      this.hudSyncAccumulator += dt;
+      if (this.hudSyncAccumulator >= 0.1) {
+        this.hudSyncAccumulator = 0;
+        this.emitHud();
+      }
+      return;
+    }
+
     // Fish wave spawning (reduced cadence on boss waves, halted once boss is defeated)
     this.spawnTimer -= dt;
     if (this.spawnTimer <= 0) {
       this.spawnFishWaveMember();
-      this.spawnTimer = this.config.isBossLevel
-        ? this.config.spawnInterval * 1.45
-        : this.config.spawnInterval;
+      const baseInterval = this.getSpawnInterval();
+      this.spawnTimer = this.config.isBossLevel ? baseInterval * 1.45 : baseInterval;
     }
 
     // Fish & Boss swimming, per-fish stun, Piece Scramble, recoil, and Core collision
@@ -2087,11 +2183,13 @@ export class ZeroFishGame {
       matchRule: this.config.matchRule,
       activePiece: this.activePiece,
       movementMode: this.movementMode,
+      paceMode: this.paceMode,
       lives: this.lives,
       maxLives: STARTING_LIVES,
       defense: this.defense,
       stunRemaining: Number(this.stunRemaining.toFixed(1)),
-      stunDuration: STUN_DURATION_SECONDS,
+      stunDuration: this.getStunDuration(false),
+      startGraceRemaining: Number(this.startGraceTimer.toFixed(1)),
       tilesRemaining: remainingCount,
       totalTiles: this.config.tileCount,
       fishSpeed: this.config.fishSpeed,
@@ -2104,7 +2202,7 @@ export class ZeroFishGame {
       matchesCleared: this.matchesCleared,
       reshuffleCount: this.reshuffleCount,
       elapsedSeconds: Math.floor(this.elapsedSeconds),
-      continuousPlaySeconds: Math.floor(this.continuousPlaySeconds),
+      continuousPlaySeconds: Math.floor(this.playTimer.elapsedSeconds),
       stretchPromptIndex: this.stretchPromptIndex,
       stretchDanceStyle: danceStyle,
       stretchElapsed: Math.floor(this.stretchElapsed),

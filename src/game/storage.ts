@@ -1,6 +1,15 @@
-import { SavedProgress } from './types';
+import { LocalStore } from '../../vendor/seahill-engine/index.js';
+import { SavedProgress, SavedSettings } from './types';
+
+export const gameStore = new LocalStore('');
 
 const STORAGE_KEY = 'zerofish_progress_v1';
+const SETTINGS_KEY = 'zerofish_settings_v1';
+
+const DEFAULT_SETTINGS: SavedSettings = {
+  paceMode: 'relaxed',
+  movementMode: 'fixed',
+};
 
 const DEFAULT_PROGRESS: SavedProgress = {
   highestLevel: 1,
@@ -17,19 +26,14 @@ const DEFAULT_PROGRESS: SavedProgress = {
 };
 
 function writeProgress(next: SavedProgress): SavedProgress {
-  try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-  } catch {
-    // Ignore quota errors
-  }
+  gameStore.set(STORAGE_KEY, next);
   return next;
 }
 
 export function loadProgress(): SavedProgress {
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return { ...DEFAULT_PROGRESS };
-    const parsed = JSON.parse(raw) as Partial<SavedProgress>;
+    const parsed = gameStore.get<Partial<SavedProgress> | null>(STORAGE_KEY, null);
+    if (!parsed) return { ...DEFAULT_PROGRESS };
     return {
       highestLevel: typeof parsed.highestLevel === 'number' ? Math.max(1, Math.min(999, parsed.highestLevel)) : 1,
       lastLevel: typeof parsed.lastLevel === 'number' ? Math.max(1, Math.min(999, parsed.lastLevel)) : 1,
@@ -141,4 +145,26 @@ export function addTotalScore(delta: number, runScore: number): SavedProgress {
     totalScore: current.totalScore + safeDelta,
     bestRunScore: Math.max(current.bestRunScore, safeRun),
   });
+}
+
+export function loadSettings(): SavedSettings {
+  const parsed = gameStore.get<Partial<SavedSettings> | null>(SETTINGS_KEY, null);
+  return {
+    paceMode: parsed?.paceMode === 'normal' ? 'normal' : DEFAULT_SETTINGS.paceMode,
+    movementMode: parsed?.movementMode === 'random' ? 'random' : DEFAULT_SETTINGS.movementMode,
+  };
+}
+
+export function saveSettings(partial: Partial<SavedSettings>): SavedSettings {
+  const current = loadSettings();
+  const next: SavedSettings = {
+    paceMode: partial.paceMode === 'normal' || partial.paceMode === 'relaxed'
+      ? partial.paceMode
+      : current.paceMode,
+    movementMode: partial.movementMode === 'random' || partial.movementMode === 'fixed'
+      ? partial.movementMode
+      : current.movementMode,
+  };
+  gameStore.set(SETTINGS_KEY, next);
+  return next;
 }
