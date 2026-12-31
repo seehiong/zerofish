@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { AudioSynth } from '../engine/AudioSynth';
 import { Haptics } from '../engine/Haptics';
 import { ParticleSystem } from '../engine/ParticleSystem';
 import {
@@ -17,6 +16,7 @@ import {
   preloadUnderwaterKit,
 } from '../engine/UnderwaterKit';
 import { GameTimer, SeahillEngine, type PointerHit } from '../../vendor/seahill-engine/index.js';
+import { ReefSounds } from './ReefSounds';
 import {
   createSeededRng,
   getDailyChallengeConfig,
@@ -124,7 +124,6 @@ const CORE_POS = new THREE.Vector3(0, -0.55, -4.65);
 const CORE_HIT_TARGET = new THREE.Vector3(0, 0.9, -4.65);
 const BOARD_CENTER_Z = 1.65;
 // Browsers differ in which of these count as a touch that allows sound.
-const GESTURE_EVENTS = ['pointerup', 'touchend', 'click', 'keydown'] as const;
 const _tmpDir = new THREE.Vector3();
 const _tmpPos = new THREE.Vector3();
 
@@ -133,7 +132,7 @@ const _tmpPos = new THREE.Vector3();
  */
 export class ZeroFishGame {
   private readonly engine: SeahillEngine;
-  private readonly audio: AudioSynth;
+  private readonly audio: ReefSounds;
   private readonly haptics: Haptics;
   private readonly particles: ParticleSystem;
   private readonly tileAtlas: TileTextureAtlas;
@@ -213,7 +212,7 @@ export class ZeroFishGame {
     onWebGLFallback?: (lost: boolean) => void,
   ) {
     this.onHudChange = onHudChange;
-    this.audio = new AudioSynth();
+    this.audio = new ReefSounds();
     this.haptics = new Haptics();
 
     this.engine = new SeahillEngine({
@@ -266,7 +265,6 @@ export class ZeroFishGame {
     this.syncPauseState();
     this.engine.start();
     document.addEventListener('visibilitychange', this.handleVisibilityChange);
-    GESTURE_EVENTS.forEach((type) => window.addEventListener(type, this.handleGesture, true));
     this.emitHud();
   }
 
@@ -353,7 +351,6 @@ export class ZeroFishGame {
   }
 
   private beginSession(cfg: LevelConfig, boardSeed: number): void {
-    this.audio.unlock();
     this.audio.stopDanceMusic();
     this.clearPartyFish();
     this.clearMenuAmbientFish();
@@ -470,7 +467,7 @@ export class ZeroFishGame {
 
   private syncPauseState(): void {
     const isPaused = document.hidden || this.phase === 'paused';
-    this.audio.setSuspended(isPaused);
+    this.audio.paused = isPaused;
     if (isPaused || this.controlsOpen || this.phase === 'stretch') {
       this.playTimer.pause();
     } else {
@@ -483,8 +480,6 @@ export class ZeroFishGame {
       this.triggerStretchBreak();
     }
   }
-
-  private readonly handleGesture = (): void => this.audio.unlockOnGesture();
 
   private readonly handleVisibilityChange = (): void => {
     if (document.hidden && this.phase === 'playing') this.setPaused(true);
@@ -585,15 +580,15 @@ export class ZeroFishGame {
     this.partyFish.length = 0;
   }
 
-  /** Feedback for pressing an interface button. Skipped while sound is suspended, where it would queue up. */
+  /** Feedback for pressing an interface button. Skipped while the game is paused. */
   public playUiTap(): void {
     if (this.phase === 'paused') return;
-    this.audio.playSelect();
+    this.audio.play('select');
     this.haptics.tap();
   }
 
   public setMuted(muted: boolean): void {
-    this.audio.setMuted(muted);
+    this.audio.muted = muted;
     this.emitHud();
   }
 
@@ -663,7 +658,7 @@ export class ZeroFishGame {
     this.particles.spawnShockwave(CORE_POS, 0x2dd4bf, 12.5, 0.72);
     this.particles.burst(CORE_HIT_TARGET, 0xfbbf24, 24, 6.2, -1.8);
     this.engine.addCameraShake(0.35);
-    this.audio.playSonarBlast();
+    this.audio.play('sonar_blast');
     this.haptics.sonarBlast();
 
     this.executeMatch(tvA, tvB, true);
@@ -677,12 +672,18 @@ export class ZeroFishGame {
       this.performAutoReshuffle();
       return;
     }
-    const pick = moves[0];
+    // Show where the selected tile can go. If it matches nothing, let go of it and show another pair.
+    const fromSelected = moves.find(({ a, b }) => a.id === this.selectedTileId || b.id === this.selectedTileId);
+    if (!fromSelected) {
+      this.selectedTileId = null;
+      this.reachableIds.clear();
+    }
+    const pick = fromSelected ?? moves[0];
     this.hintIds.clear();
     this.hintIds.add(pick.a.id);
     this.hintIds.add(pick.b.id);
-    this.hintTimer = 2.6;
-    this.audio.playSelect();
+    this.hintTimer = 4;
+    this.audio.play('select');
     this.haptics.tap();
     this.refreshAllTileStates();
   }
@@ -950,8 +951,8 @@ export class ZeroFishGame {
       tv.baseMat.emissive.setHex(0x2dd4bf);
       tv.baseMat.emissiveIntensity = 0.28;
     } else if (state === 'hint') {
-      tv.baseMat.color.setHex(0x0f766e);
-      tv.baseMat.emissive.setHex(0x5eead4);
+      tv.baseMat.color.setHex(0x86198f);
+      tv.baseMat.emissive.setHex(0xe879f9);
       tv.baseMat.emissiveIntensity = 0.55;
     } else if (state === 'mismatch') {
       tv.baseMat.color.setHex(0xdc2626);
@@ -968,6 +969,11 @@ export class ZeroFishGame {
     }
   }
 
+  /** Tiles in reach of the selected one. A hint hides them, so that it stands alone. */
+  private showsReachable(id: string): boolean {
+    return this.hintTimer <= 0 && this.reachableIds.has(id);
+  }
+
   private refreshAllTileStates(): void {
     this.tiles.forEach((tv) => {
       if (tv.model.cleared || tv.clearing) return;
@@ -977,7 +983,7 @@ export class ZeroFishGame {
         this.setTileState(tv, 'selected');
       } else if (this.hintTimer > 0 && this.hintIds.has(tv.model.id)) {
         this.setTileState(tv, 'hint');
-      } else if (this.reachableIds.has(tv.model.id)) {
+      } else if (this.showsReachable(tv.model.id)) {
         this.setTileState(tv, 'reachable');
       } else {
         this.setTileState(tv, 'default');
@@ -1079,7 +1085,7 @@ export class ZeroFishGame {
     this.reachableIds.clear();
     this.particles.burst(tapped.targetPos, 0xf43f5e, 10, 3.2, -2.5);
     this.engine.addCameraShake(0.12);
-    this.audio.playMismatch();
+    this.audio.play('mismatch');
     this.haptics.mismatch();
     this.showBanner(reason, 'damage', 1.15, {
       piece: this.activePiece,
@@ -1091,6 +1097,11 @@ export class ZeroFishGame {
 
   private selectTile(tv: TileVisual): void {
     this.selectedTileId = tv.model.id;
+    // Choosing another tile ends the hint, so its own moves show.
+    if (!this.hintIds.has(tv.model.id)) {
+      this.hintIds.clear();
+      this.hintTimer = 0;
+    }
     const activeModels = this.getActiveTileModels();
     this.reachableIds = getReachableTileIds(
       tv.model,
@@ -1099,7 +1110,7 @@ export class ZeroFishGame {
       this.config.cols,
       this.activePiece,
     );
-    this.audio.playSelect();
+    this.audio.play('select');
     this.haptics.tap();
     this.refreshAllTileStates();
   }
@@ -1163,7 +1174,7 @@ export class ZeroFishGame {
     }
     if (koiPopped) {
       this.core.setDefenseVisual(this.defense);
-      this.audio.playKoiBonus();
+      this.audio.play('koi_bonus');
       this.haptics.koiBonus();
     }
 
@@ -1187,7 +1198,7 @@ export class ZeroFishGame {
         this.handleBossDefeated(boss);
         bossDefeatedNow = true;
       } else {
-        this.audio.playBossHit();
+        this.audio.play('boss_hit');
         this.haptics.bossHit();
         this.engine.addCameraShake(0.24);
       }
@@ -1307,7 +1318,7 @@ export class ZeroFishGame {
     this.particles.spawnShockwave(CORE_POS, 0xfbbf24, 14, 0.85);
     this.particles.burst(CORE_HIT_TARGET, 0x5eead4, 24, 5.5, -1.8);
     this.audio.stopBgm();
-    this.audio.playVictory();
+    this.audio.play('victory');
     this.haptics.waveClear();
 
     if (this.config.isBossLevel) {
@@ -1354,9 +1365,8 @@ export class ZeroFishGame {
       tv.group.position.y = tv.baseY + 0.75;
     }
 
-    this.audio.playReshuffle();
+    this.audio.play('reshuffle');
     this.haptics.reshuffle();
-    this.showBanner('reshuffle', 'reshuffle', 1.9);
     // Force texture + base material reset via setTileState for every reshuffled tile
     this.tiles.forEach((tv) => {
       if (!tv.model.cleared && !tv.clearing) {
@@ -1448,7 +1458,7 @@ export class ZeroFishGame {
     });
 
     this.particles.spawnShockwave(pos, 0xf43f5e, 10.5, 0.85);
-    this.audio.playBossIntro();
+    this.audio.play('boss_intro');
     this.showBanner('bossIntro', 'damage', 2.4, { bossNameKey: this.config.bossNameKey });
   }
 
@@ -1480,7 +1490,7 @@ export class ZeroFishGame {
     this.particles.burst(boss.pos, 0xf43f5e, 30, 6.2, -1.5);
     this.particles.burst(boss.pos, 0xfde047, 26, 5.6, -1.4);
     this.engine.addCameraShake(0.5);
-    this.audio.playBossDefeat();
+    this.audio.play('boss_defeat');
     this.audio.playBgm('reef', this.config.level % 2);
     this.haptics.bossDefeat();
     this.showBanner('bossDefeated', 'shift', 2.6, {
@@ -1498,7 +1508,7 @@ export class ZeroFishGame {
     this.hintTimer = 0;
 
     this.particles.spawnShockwave(boss.pos, 0xe879f9, 8.5, 0.65);
-    this.audio.playBossScramble();
+    this.audio.play('boss_scramble');
     this.showBanner('bossScramble', 'damage', 2.0, { piece: this.activePiece });
 
     // Ensure legal moves exist under the scrambled piece
@@ -1675,7 +1685,7 @@ export class ZeroFishGame {
         this.particles.burst(CORE_HIT_TARGET, 0x38bdf8, 22, 5.2, -2.0);
         this.particles.spawnShockwave(CORE_POS, 0x38bdf8, 5.8, 0.48);
         this.engine.addCameraShake(0.45);
-        this.audio.playShieldBlock();
+        this.audio.play('shield_block');
         this.haptics.shieldBlock();
         this.showBanner('bossRam', 'shield', 1.6, { damage: drained });
       } else {
@@ -1687,7 +1697,7 @@ export class ZeroFishGame {
         this.particles.burst(CORE_HIT_TARGET, 0xf43f5e, 28, 5.8, -2.4);
         this.particles.spawnShockwave(CORE_POS, 0xf43f5e, 7.2, 0.55);
         this.engine.addCameraShake(0.85);
-        this.audio.playLifeLost();
+        this.audio.play('life_lost');
         this.haptics.lifeLost();
         this.showBanner('damage', 'damage', 1.7, { lives: this.lives });
         if (this.lives <= 0) {
@@ -1711,7 +1721,7 @@ export class ZeroFishGame {
       this.particles.burst(CORE_HIT_TARGET, 0x38bdf8, 18, 4.5, -2.0);
       this.particles.spawnShockwave(CORE_POS, 0x38bdf8, 4.8, 0.42);
       this.engine.addCameraShake(drained > 1 ? 0.42 : 0.28);
-      this.audio.playShieldBlock();
+      this.audio.play('shield_block');
       this.haptics.shieldBlock();
       this.showBanner('shield', 'shield', 1.35, { damage: drained });
     } else {
@@ -1723,7 +1733,7 @@ export class ZeroFishGame {
       this.particles.burst(CORE_HIT_TARGET, 0xf43f5e, 24, 5.2, -2.5);
       this.particles.spawnShockwave(CORE_POS, 0xf43f5e, 6.0, 0.5);
       this.engine.addCameraShake(0.75);
-      this.audio.playLifeLost();
+      this.audio.play('life_lost');
       this.haptics.lifeLost();
       this.showBanner('damage', 'damage', 1.6, { lives: this.lives });
 
@@ -1778,7 +1788,7 @@ export class ZeroFishGame {
     this.particles.spawnShockwave(CORE_POS, 0xfbbf24, 14, 0.9);
     this.particles.burst(CORE_HIT_TARGET, 0x5eead4, 28, 6.0, -1.8);
     this.audio.stopBgm();
-    this.audio.playVictory();
+    this.audio.play('victory');
     this.haptics.victory();
     this.emitHud();
   }
@@ -1791,7 +1801,7 @@ export class ZeroFishGame {
       saveEndlessRun(Math.max(0, this.endlessWave - 1), this.score, this.defense);
     }
     this.audio.stopBgm();
-    this.audio.playGameOver();
+    this.audio.play('game_over');
     this.emitHud();
   }
 
@@ -1880,8 +1890,8 @@ export class ZeroFishGame {
       if (tv.model.id === this.selectedTileId) {
         targetY += 0.24 + Math.sin(elapsed * 6) * 0.03;
       } else if (this.hintTimer > 0 && this.hintIds.has(tv.model.id)) {
-        targetY += 0.16 + Math.sin(elapsed * 8) * 0.04;
-      } else if (this.reachableIds.has(tv.model.id)) {
+        targetY += 0.2 + Math.sin(elapsed * 8) * 0.09;
+      } else if (this.showsReachable(tv.model.id)) {
         targetY += 0.08;
       } else if (tv.model.id === this.hoveredTileId) {
         targetY += 0.06;
@@ -2212,14 +2222,13 @@ export class ZeroFishGame {
       stretchElapsed: Math.floor(this.stretchElapsed),
       banner: this.banner,
       cameraMode: this.cameraMode,
-      muted: this.audio.isMuted(),
+      muted: this.audio.muted,
       hapticsEnabled: this.haptics.isEnabled(),
     });
   }
 
   public dispose(): void {
     document.removeEventListener('visibilitychange', this.handleVisibilityChange);
-    GESTURE_EVENTS.forEach((type) => window.removeEventListener(type, this.handleGesture, true));
     this.audio.dispose();
     this.clearPartyFish();
     this.clearMenuAmbientFish();

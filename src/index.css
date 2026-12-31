@@ -175,3 +175,22 @@ input:focus-visible {
     transition: none;
   }
 }
+
+/* Board reshuffled: in the gap between the core and the board */
+.sh-announcer {
+  --sh-announce-top: 35.5%;
+  --sh-announce-bg: rgba(6, 20, 31, 0.96);
+  --sh-announce-accent: #fbbf24;
+  --sh-announce-font: var(--font-display);
+}
+
+/* The start countdown uses the same gap, and on phones so does the event message */
+:root:has(.sh-announcement) .start-countdown {
+  visibility: hidden;
+}
+
+@media (max-width: 639px) {
+  :root:has(.sh-announcement) .event-banner {
+    visibility: hidden;
+  }
+}

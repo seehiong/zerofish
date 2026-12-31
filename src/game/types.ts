@@ -59,7 +59,6 @@ export type HudBannerKind =
   | 'match'
   | 'matchShift'
   | 'pieceShift'
-  | 'reshuffle'
   | 'shield'
   | 'damage'
   | 'sonar'
@@ -75,7 +74,7 @@ export type HudBannerKind =
 export interface HudBanner {
   id: number;
   kind: HudBannerKind;
-  tone: 'match' | 'stun' | 'reshuffle' | 'damage' | 'shield' | 'shift';
+  tone: 'match' | 'stun' | 'damage' | 'shield' | 'shift';
   piece?: ChessPiece;
   matchRule?: MatchRule;
   lives?: number;

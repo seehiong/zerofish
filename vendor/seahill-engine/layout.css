@@ -1,0 +1,35 @@
+/* Viewport and controls shell. Games supply the panel contents and styling. */
+.sh-layout {
+  display: grid;
+  grid-template-columns: minmax(0, var(--sh-view-weight, 1.5fr)) minmax(0, var(--sh-panel-weight, 1fr));
+  block-size: var(--sh-layout-height, 100dvh);
+  min-inline-size: 0;
+}
+.sh-layout > .sh-layout-viewport {
+  min-inline-size: 0;
+  min-block-size: 0;
+  position: relative;
+}
+.sh-layout > .sh-layout-panel {
+  min-inline-size: 0;
+  min-block-size: 0;
+  overflow: auto;
+}
+.sh-layout[data-sh-layout="stacked"] {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: var(--sh-stacked-viewport-height, 45dvh) auto;
+  block-size: auto;
+}
+.sh-layout[data-sh-layout="stacked"] > .sh-layout-panel {
+  overflow: visible;
+}
+@media (max-width: 760px) {
+  .sh-layout:not([data-sh-layout="split"]) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: var(--sh-stacked-viewport-height, 45dvh) auto;
+    block-size: auto;
+  }
+  .sh-layout:not([data-sh-layout="split"]) > .sh-layout-panel {
+    overflow: visible;
+  }
+}

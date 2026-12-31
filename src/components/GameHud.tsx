@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Calendar,
   Camera,
@@ -35,6 +35,7 @@ import {
 } from '../game/i18n';
 import { MAX_LEVEL } from '../game/levels';
 import { CameraMode, HudSnapshot, Language, SavedProgress } from '../game/types';
+import { Announcer } from '../../vendor/seahill-engine/index.js';
 import { ChessPieceGlyph } from './ChessPieceGlyph';
 import { LanguageSwitch, ReefDialog, ReefKey } from './ReefUi';
 
@@ -82,6 +83,25 @@ export const GameHud: React.FC<GameHudProps> = ({
   const [confirmRestart, setConfirmRestart] = useState(false);
   const t = getTranslations(language);
 
+  const announcer = useRef<Announcer | null>(null);
+  const seenReshuffles = useRef(hud.reshuffleCount);
+  useEffect(() => {
+    announcer.current = new Announcer();
+    return () => announcer.current?.dispose();
+  }, []);
+  useEffect(() => {
+    if (hud.phase !== 'playing') announcer.current?.clear();
+  }, [hud.phase]);
+  useEffect(() => {
+    // The count goes back to 0 when a level starts.
+    if (hud.reshuffleCount > seenReshuffles.current) {
+      announcer.current?.show({ title: t.reshuffledTitle, detail: t.reshuffledDetail });
+    } else {
+      announcer.current?.clear();
+    }
+    seenReshuffles.current = hud.reshuffleCount;
+  }, [hud.reshuffleCount]);
+
   const isStunned = hud.stunRemaining > 0;
   const sonarReady = hud.sonarCharge >= 100;
   const comboPercent =
@@ -94,7 +114,6 @@ export const GameHud: React.FC<GameHudProps> = ({
   const bannerColors: Record<string, string> = {
     match: 'border-teal-400/50 text-teal-100',
     stun: 'border-teal-400/50 text-teal-100',
-    reshuffle: 'border-amber-400/50 text-amber-100',
     shift: 'border-amber-400/50 text-amber-100',
     shield: 'border-sky-400/50 text-sky-100',
     damage: 'border-rose-400/60 text-rose-100',
@@ -206,11 +225,13 @@ export const GameHud: React.FC<GameHudProps> = ({
         </div>
       )}
 
-      {/* Start grace countdown (non-blocking) when no event banner is showing */}
-      {hud.phase === 'playing' && hud.startGraceRemaining > 0 && !hud.banner && (
+      {/* Start grace countdown, in the gap between the core and the board. Event messages take that spot on phones. */}
+      {hud.phase === 'playing' && hud.startGraceRemaining > 0 && (
         <div
           role="status"
-          className="fixed top-[35.5%] left-1/2 -translate-x-1/2 -translate-y-1/2 w-max max-w-[94vw] sm:top-[calc(var(--edge-top)+var(--plaque-h)+0.75rem)] sm:left-auto sm:right-[var(--edge-right)] sm:translate-x-0 sm:translate-y-0 sm:max-w-[30vw] z-15 pointer-events-none px-3 py-1 rounded-lg border-2 border-teal-400/50 text-teal-100 text-base leading-snug font-bold text-center"
+          className={`start-countdown fixed top-[35.5%] left-1/2 -translate-x-1/2 -translate-y-1/2 w-max max-w-[94vw] z-15 pointer-events-none px-6 py-2 rounded-xl border-2 border-teal-400/60 text-teal-100 font-display text-2xl sm:text-3xl leading-tight font-bold tabular-nums text-center ${
+            hud.banner ? 'max-sm:hidden' : ''
+          }`}
           style={{ backgroundColor: 'rgba(6, 20, 31, 0.94)' }}
         >
           {t.getReadyBanner(Math.ceil(hud.startGraceRemaining))}
@@ -222,7 +243,7 @@ export const GameHud: React.FC<GameHudProps> = ({
         <div
           key={hud.banner.id}
           role="status"
-          className={`fixed top-[35.5%] left-1/2 -translate-x-1/2 -translate-y-1/2 w-max max-w-[94vw] sm:top-[calc(var(--edge-top)+var(--plaque-h)+0.75rem)] sm:left-auto sm:right-[var(--edge-right)] sm:translate-x-0 sm:translate-y-0 sm:max-w-[30vw] z-15 pointer-events-none px-3 py-1 rounded-lg border-2 text-base leading-snug font-bold text-center ${
+          className={`event-banner fixed top-[35.5%] left-1/2 -translate-x-1/2 -translate-y-1/2 w-max max-w-[94vw] sm:top-[calc(var(--edge-top)+var(--plaque-h)+0.75rem)] sm:left-auto sm:right-[var(--edge-right)] sm:translate-x-0 sm:translate-y-0 sm:max-w-[30vw] z-15 pointer-events-none px-3 py-1 rounded-lg border-2 text-base leading-snug font-bold text-center ${
             bannerColors[hud.banner.tone] || 'border-sky-300/30 text-slate-100'
           }`}
           style={{ backgroundColor: 'rgba(6, 20, 31, 0.94)' }}

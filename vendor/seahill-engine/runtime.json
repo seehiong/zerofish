@@ -1,0 +1,26 @@
+{
+  "name": "seahill-engine",
+  "version": "0.5.0",
+  "commit": "31a877bd8074",
+  "three": "0.188.0",
+  "sha256": {
+    "announcer.js": "cba89f93286054887bbeb226ba06f8d09ab973bff794f58b07e366f6cec48b39",
+    "audio.js": "783ad4fc806aff28d1893edac6899c6556c8b8066fc3cd243a2a52199dd986b6",
+    "busy.js": "dd1b90f60c33fa3480250bff18ac0a3f0f1f5be6fad8064280747cc0645c4592",
+    "index.js": "58cca8dd49de72dbfd1dc2a50a99ad06c45b87e421aeb6150318410d1759d2bb",
+    "persistence.js": "a3994f8640139f2b1de628f4c91d094792cdfca6120f468b808c7d27dceb1627",
+    "timer.js": "9907ebfde06c3ccaae01b83e90dd13b0f892d1f4de27b2fd092b2acaf89097de",
+    "workflow.js": "ff7b4510de6e7752d3f45fb6c83829235b60c234f8148e71cfb2316c6344d980",
+    "announcer.d.ts": "899d4e08adb27b6a7359ca0cc343a6d8509d459f202ca80e21eb88d0ccfdf4c3",
+    "audio.d.ts": "a20cf002db1c4b4e1c857b5404543f5fb60ed70abf6192b9daf62795169c6a22",
+    "busy.d.ts": "9936979ec1fa4546cab4616cc279c2ba947d9e1bdabefc4c85db40b1a301f241",
+    "index.d.ts": "9d670dfde723a0dbcc2a84ec5356aea78c258f81956a7701e1471bca72bb6c91",
+    "persistence.d.ts": "99534ef0b3a9635faf79e19f76718d817e0e395e0725fbb164282e9238e08861",
+    "timer.d.ts": "22a949958705e1e865c82ae4b36f502a5482eb9b32d2e41e2418b8fc8a9d679f",
+    "workflow.d.ts": "6313399bed47b58e5d079205693cb9b6898f93e7c564d9a586ae71d47e664fa9",
+    "announcer.css": "6d3d8165c2726e3a80260e8197cb93bd44d3531df456b616f245f28e91469f4a",
+    "busy.css": "873b1184639e2661e7574723fc9f9d71391088b5608073b187ec40ec3f6c7fd7",
+    "hud.css": "5f46e1436e48e173e9113a96ddc2c8b3b1149f9d19d1ae6725ace54811b4c2d7",
+    "layout.css": "9bcfcdd308d52257b0c0060e9d8cbf88cc7c8b9bb4b8ea7847d6c6cb076449be"
+  }
+}

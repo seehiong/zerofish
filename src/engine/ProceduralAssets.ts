@@ -131,12 +131,12 @@ function renderTileFaceCanvas(value: number, state: TileVisualState, maxAnisotro
       sub: 'rgba(253, 224, 71, 0.75)',
     },
     hint: {
-      bgTop: '#13534e',
-      bgBot: '#0c3536',
-      border: '#5eead4',
-      innerGlow: 'rgba(94, 234, 212, 0.35)',
+      bgTop: '#a21caf',
+      bgBot: '#6b1280',
+      border: '#f5d0fe',
+      innerGlow: 'rgba(240, 171, 252, 0.45)',
       text: '#ffffff',
-      sub: 'rgba(94, 234, 212, 0.9)',
+      sub: 'rgba(245, 208, 254, 0.9)',
     },
     mismatch: {
       bgTop: '#dc2626',

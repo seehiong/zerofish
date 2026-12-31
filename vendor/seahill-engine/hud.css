@@ -1,0 +1,96 @@
+/* Optional DOM skin for scene HUDs. Override these tokens on .sh-hud. */
+.sh-hud {
+  --sh-ink: #25203d;
+  --sh-muted: #655e77;
+  --sh-frame: #41385e;
+  --sh-frame-dark: #242039;
+  --sh-paper: #fffaf0;
+  --sh-tile: #fff;
+  --sh-trim: #dbd1ea;
+  --sh-highlight: #f3e9ff;
+  --sh-accent: #7346a4;
+  --sh-accent-dark: #4d2a77;
+  --sh-on-accent: #fff;
+  --sh-round: 22px;
+  --sh-display: Georgia, serif;
+  --sh-shadow: 0 4px 0 var(--sh-frame-dark), 0 14px 30px rgb(36 26 30 / 24%);
+  color: var(--sh-ink);
+}
+
+.sh-panel {
+  background: var(--sh-paper);
+  border: 2px solid var(--sh-frame);
+  border-radius: var(--sh-round);
+  box-shadow: var(--sh-shadow);
+}
+
+.sh-rail {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px;
+  color: var(--sh-paper);
+  background: var(--sh-frame);
+  border: 2px solid var(--sh-frame-dark);
+  border-radius: 16px;
+  box-shadow: var(--sh-shadow);
+}
+
+.sh-button, .sh-tile {
+  color: var(--sh-ink);
+  background: var(--sh-tile);
+  border: 1px solid var(--sh-trim);
+  border-radius: 12px;
+  box-shadow: 0 2px 0 var(--sh-trim);
+  font: inherit;
+  cursor: pointer;
+}
+
+.sh-button { min-block-size: 36px; padding: 5px 12px; }
+.sh-rail .sh-button { color: inherit; background: transparent; border-color: transparent; box-shadow: none; }
+.sh-button:enabled:hover, .sh-tile:enabled:hover {
+  color: var(--sh-ink);
+  background: var(--sh-highlight);
+  border-color: var(--sh-accent);
+}
+.sh-button:disabled { opacity: .48; cursor: default; }
+.sh-button[aria-pressed="true"], .sh-button--primary,
+.sh-rail :is(.sh-button[aria-pressed="true"], .sh-button--primary) {
+  color: var(--sh-on-accent);
+  background: var(--sh-accent);
+  border-color: var(--sh-accent-dark);
+  box-shadow: 0 2px 0 var(--sh-accent-dark);
+}
+.sh-tile[aria-pressed="true"] {
+  background: var(--sh-highlight);
+  border-color: var(--sh-accent);
+  box-shadow: 0 2px 0 var(--sh-accent);
+}
+.sh-hud :is(button, input, select):focus-visible {
+  outline: 2px solid var(--sh-paper);
+  box-shadow: 0 0 0 4px var(--sh-accent-dark);
+  outline-offset: 1px;
+}
+
+.sh-field {
+  min-block-size: 36px;
+  padding: 5px 10px;
+  color: var(--sh-ink);
+  background: var(--sh-tile);
+  border: 1px solid var(--sh-trim);
+  border-radius: 10px;
+  font: inherit;
+}
+
+.sh-tile {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 5px;
+  min-inline-size: 0;
+  padding: 5px;
+  text-align: center;
+}
+.sh-tile[hidden] { display: none; }
+.sh-tile img { display: block; max-inline-size: 100%; object-fit: contain; }
+.sh-heading { font-family: var(--sh-display); font-weight: 700; }

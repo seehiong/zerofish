@@ -1,3 +1,5 @@
+import { LocalStore } from '../../vendor/seahill-engine/index.js';
+
 const HAPTICS_STORAGE_KEY = 'zerofish_haptics_v1';
 
 /**
@@ -5,21 +7,8 @@ const HAPTICS_STORAGE_KEY = 'zerofish_haptics_v1';
  * Gracefully no-ops on desktop browsers or devices without vibration support.
  */
 export class Haptics {
-  private enabled: boolean;
-
-  constructor() {
-    this.enabled = this.loadPreference();
-  }
-
-  private loadPreference(): boolean {
-    try {
-      const raw = window.localStorage.getItem(HAPTICS_STORAGE_KEY);
-      if (raw === '0') return false;
-    } catch {
-      // Ignore storage access errors
-    }
-    return true;
-  }
+  private readonly store = new LocalStore();
+  private enabled = this.store.getRaw(HAPTICS_STORAGE_KEY) !== '0';
 
   public isEnabled(): boolean {
     return this.enabled;
@@ -27,11 +16,7 @@ export class Haptics {
 
   public setEnabled(next: boolean): void {
     this.enabled = next;
-    try {
-      window.localStorage.setItem(HAPTICS_STORAGE_KEY, next ? '1' : '0');
-    } catch {
-      // Ignore storage errors
-    }
+    this.store.setRaw(HAPTICS_STORAGE_KEY, next ? '1' : '0');
     if (next) {
       this.tap();
     }

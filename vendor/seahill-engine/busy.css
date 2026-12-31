@@ -1,0 +1,31 @@
+dialog.sh-busy {
+  --accent: var(--sh-busy-accent, #efbf8d);
+  box-sizing: border-box;
+  width: min(390px, calc(100vw - 40px));
+  margin: auto;
+  padding: 23px 28px;
+  border: 1px solid #ffffff26;
+  border-radius: 6px;
+  background: var(--sh-busy-bg, #17191ff5);
+  color: var(--sh-busy-text, #fafafa);
+  box-shadow: 0 18px 62px #0006;
+  font: 14px/1.45 system-ui, sans-serif;
+  outline: none;
+}
+.sh-busy::backdrop { background: rgb(5 7 11 / 42%); }
+.sh-busy.sh-busy-pending, .sh-busy.sh-busy-pending::backdrop { opacity: 0; }
+.sh-busy > strong { font-size: 15px; letter-spacing: .12em; text-transform: uppercase; }
+.sh-busy > [role=status] { opacity: .8; font-size: 13px; }
+.sh-busy-track {
+  margin: 15px 0 10px;
+  height: 6px;
+  overflow: hidden;
+  background: #ffffff21;
+  mask-image: repeating-linear-gradient(90deg, black 0 calc(5% - 2px), transparent 0 5%);
+}
+.sh-busy-track > span { display: block; height: 100%; background: var(--accent); }
+.sh-busy-track:not([aria-valuenow]) > span { width: 30%; animation: sh-scan 1.3s ease-in-out infinite alternate; }
+@keyframes sh-scan { to { transform: translateX(234%); } }
+@media (prefers-reduced-motion: reduce) {
+  .sh-busy-track:not([aria-valuenow]) > span { animation: none; width: 100%; opacity: .55; }
+}

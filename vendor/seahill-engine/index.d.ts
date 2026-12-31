@@ -4,6 +4,12 @@ import { LocalStore } from './persistence.js';
 import { GameTimer, type GameTimerOptions, type GameTimerPersistence } from './timer.js';
 export { LocalStore, GameTimer };
 export type { GameTimerOptions, GameTimerPersistence };
+export type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
+/** Load a glTF URL or parse a self-contained GLB from memory. */
+export declare function loadGltf(source: string | URL | Blob | ArrayBuffer, resourcePath?: string): Promise<import('three/addons/loaders/GLTFLoader.js').GLTF>;
+export type ViewportLayout = 'auto' | 'split' | 'stacked';
+/** Set the layout mode of a viewport/panel shell styled by layout.css. */
+export declare function setViewportLayout(container: HTMLElement, mode: ViewportLayout): void;
 export declare const INTERACTIVE_LAYER = 1;
 export interface EngineEntity {
     id: string;
@@ -36,6 +42,10 @@ export interface SeahillEngineOptions {
     /** Update camera targets before orbit controls run for the frame. */
     onBeforeUpdate?: (dt: number) => void;
     softwareGlFallback?: boolean;
+    /** Optional drawing-buffer pixel-ratio cap when the primary pointer is coarse. */
+    mobileMaxPixelRatio?: number;
+    /** A touch tap; moving or adding a second finger cancels the gesture. */
+    onTouchTap?: (hit: PointerHit | null, event: PointerEvent) => void;
     backgroundColor?: number;
     defaultLighting?: boolean;
     studioEnvironment?: boolean;
@@ -79,14 +89,18 @@ export declare class SeahillEngine {
     private disposed;
     private elapsed;
     private pendingFence;
+    private contextLost;
     private resumeAfterContextLoss;
     private lastHoverTime;
+    private touchStart;
     readonly cameraTargetPos: THREE.Vector3;
     readonly cameraTargetLook: THREE.Vector3;
     private readonly currentLook;
     private shakeIntensity;
+    private keptFrame;
     private resizeObserver;
     private boundPointerDown;
+    private readonly boundTouchEnd;
     private boundPointerMove;
     private boundContextLost;
     private boundContextRestored;
@@ -106,6 +120,17 @@ export declare class SeahillEngine {
     clearInteractive(): void;
     addCameraShake(intensity: number): void;
     snapCamera(pos: THREE.Vector3, look: THREE.Vector3): void;
+    /** Frame a world-space box in the current viewport without clipping on narrow screens. */
+    frameBounds(bounds: THREE.Box3, direction?: THREE.Vector3, padding?: number): boolean;
+    /**
+     * Frame a box now, or as soon as the viewport has a size, and frame it again whenever the viewport is resized.
+     * Ends when anything else moves the camera, including the user. Returns whether the box is framed already.
+     */
+    keepFramed(bounds: THREE.Box3, direction?: THREE.Vector3, padding?: number): boolean;
+    private applyFrame;
+    private refreshFrame;
+    /** The built-in rig eases toward its target; every other setup moves the camera itself. */
+    private steeredPosition;
     warmShaders(): void;
     start(): void;
     stop(): void;
@@ -124,3 +149,7 @@ export declare class SeahillEngine {
     private handleResize;
     dispose(): void;
 }
+export { Announcer, type Announcement } from './announcer.js';
+export { BusyDialog } from './busy.js';
+export { GameAudio, type GameAudioOptions, type LoopOptions, type PlayOptions } from './audio.js';
+export { mountWorkflow, type WorkflowOptions, type WorkflowStep } from './workflow.js';

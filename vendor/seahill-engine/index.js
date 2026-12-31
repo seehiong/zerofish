@@ -4,6 +4,20 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { LocalStore } from './persistence.js';
 import { GameTimer } from './timer.js';
 export { LocalStore, GameTimer };
+/** Load a glTF URL or parse a self-contained GLB from memory. */
+export async function loadGltf(source, resourcePath = '') {
+    const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
+    const loader = new GLTFLoader();
+    if (typeof source === 'string' || source instanceof URL) {
+        return loader.loadAsync(String(source));
+    }
+    const data = source instanceof Blob ? await source.arrayBuffer() : source;
+    return loader.parseAsync(data, resourcePath);
+}
+/** Set the layout mode of a viewport/panel shell styled by layout.css. */
+export function setViewportLayout(container, mode) {
+    container.dataset.shLayout = mode;
+}
 export const INTERACTIVE_LAYER = 1;
 const _shakeOffset = new THREE.Vector3();
 function detectSoftwareWebGL() {
@@ -50,15 +64,27 @@ export class SeahillEngine {
     disposed = false;
     elapsed = 0;
     pendingFence = null;
+    contextLost = false;
     resumeAfterContextLoss = false;
     lastHoverTime = 0;
+    touchStart = null;
     // Damped camera rig targets
     cameraTargetPos = new THREE.Vector3(0, 14.5, 11.5);
     cameraTargetLook = new THREE.Vector3(0, 0, 1.2);
     currentLook = new THREE.Vector3(0, 0, 1.2);
     shakeIntensity = 0;
+    keptFrame = null;
     resizeObserver = null;
     boundPointerDown;
+    boundTouchEnd = (event) => {
+        if (event.pointerId !== this.touchStart?.id)
+            return;
+        const { x, y } = this.touchStart;
+        this.touchStart = null;
+        if (event.type === 'pointerup' && Math.hypot(event.clientX - x, event.clientY - y) <= 10) {
+            this.options.onTouchTap?.(this.pickInteractive(event), event);
+        }
+    };
     boundPointerMove;
     boundContextLost;
     boundContextRestored;
@@ -88,10 +114,12 @@ export class SeahillEngine {
         this.renderer.outputColorSpace = THREE.SRGBColorSpace;
         this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
         this.renderer.toneMappingExposure = 1.12;
-        this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+        const coarse = window.matchMedia('(pointer: coarse)').matches;
+        const cap = coarse ? options.mobileMaxPixelRatio ?? 2 : 2;
+        this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, cap));
         this.renderer.setSize(width, height, false);
         this.renderer.shadowMap.enabled = !this.isSoftwareGl;
-        this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        this.renderer.shadowMap.type = THREE.PCFShadowMap;
         const canvas = this.renderer.domElement;
         if (!options.canvas) {
             canvas.style.width = '100%';
@@ -121,19 +149,27 @@ export class SeahillEngine {
         this.boundPointerMove = this.handlePointerMove.bind(this);
         this.boundContextLost = (e) => {
             e.preventDefault();
-            this.resumeAfterContextLoss = this.running;
+            const wasRunning = this.running;
             this.stop();
+            this.contextLost = true;
+            this.resumeAfterContextLoss = wasRunning;
             this.options.onContextLost?.();
         };
         this.boundContextRestored = () => {
+            this.contextLost = false;
             this.restoreStudioEnvironment();
             this.options.onContextRestored?.();
             if (this.resumeAfterContextLoss)
                 this.start();
         };
         canvas.addEventListener('pointerdown', this.boundPointerDown);
-        if (options.onPointerHover)
+        if (options.onPointerHover || options.onTouchTap)
             canvas.addEventListener('pointermove', this.boundPointerMove);
+        if (options.onTouchTap) {
+            canvas.addEventListener('pointerup', this.boundTouchEnd);
+            canvas.addEventListener('pointercancel', this.boundTouchEnd);
+            canvas.addEventListener('lostpointercapture', this.boundTouchEnd);
+        }
         canvas.addEventListener('webglcontextlost', this.boundContextLost, false);
         canvas.addEventListener('webglcontextrestored', this.boundContextRestored, false);
         this.resizeObserver = new ResizeObserver(() => this.handleResize(true));
@@ -234,6 +270,7 @@ export class SeahillEngine {
         this.shakeIntensity = Math.min(1.0, Math.max(this.shakeIntensity, intensity));
     }
     snapCamera(pos, look) {
+        this.keptFrame = null;
         this.cameraTargetPos.copy(pos);
         this.cameraTargetLook.copy(look);
         this.camera.position.copy(pos);
@@ -246,6 +283,53 @@ export class SeahillEngine {
             this.camera.lookAt(this.currentLook);
         }
     }
+    /** Frame a world-space box in the current viewport without clipping on narrow screens. */
+    frameBounds(bounds, direction = new THREE.Vector3(0, 0, 1), padding = 1.15) {
+        const viewport = this.options.canvas ?? this.container;
+        const { clientWidth: width, clientHeight: height } = viewport;
+        if (this.disposed || width <= 0 || height <= 0 || bounds.isEmpty() ||
+            ![...bounds.min.toArray(), ...bounds.max.toArray(), ...direction.toArray(), padding].every(Number.isFinite) ||
+            direction.lengthSq() === 0)
+            return false;
+        // A layout change can precede the resize observer callback.
+        if (this.camera.aspect !== width / height)
+            this.handleResize(false);
+        const sphere = bounds.getBoundingSphere(new THREE.Sphere());
+        const vertical = THREE.MathUtils.degToRad(this.camera.getEffectiveFOV() / 2);
+        const horizontal = Math.atan(Math.tan(vertical) * this.camera.aspect);
+        const distance = Math.max(this.camera.near + sphere.radius, sphere.radius * Math.max(1, padding) / Math.sin(Math.min(vertical, horizontal)));
+        this.snapCamera(sphere.center.clone().addScaledVector(direction.clone().normalize(), distance), sphere.center);
+        return true;
+    }
+    /**
+     * Frame a box now, or as soon as the viewport has a size, and frame it again whenever the viewport is resized.
+     * Ends when anything else moves the camera, including the user. Returns whether the box is framed already.
+     */
+    keepFramed(bounds, direction = new THREE.Vector3(0, 0, 1), padding = 1.15) {
+        return this.applyFrame({ bounds: bounds.clone(), direction: direction.clone(), padding, position: new THREE.Vector3() });
+    }
+    applyFrame(frame) {
+        // Measuring can resize the viewport, which must not start another framing pass.
+        this.keptFrame = null;
+        const framed = this.frameBounds(frame.bounds, frame.direction, frame.padding);
+        frame.position.copy(this.steeredPosition());
+        this.keptFrame = frame;
+        return framed;
+    }
+    refreshFrame() {
+        const frame = this.keptFrame;
+        if (!frame)
+            return;
+        const position = this.steeredPosition();
+        if (position.distanceTo(frame.position) > 1e-4 * Math.max(1, position.length()))
+            this.keptFrame = null;
+        else
+            this.applyFrame(frame);
+    }
+    /** The built-in rig eases toward its target; every other setup moves the camera itself. */
+    steeredPosition() {
+        return this.orbitControls || this.options.camera ? this.camera.position : this.cameraTargetPos;
+    }
     warmShaders() {
         if (!this.isSoftwareGl) {
             this.renderer.compile(this.scene, this.camera);
@@ -254,12 +338,17 @@ export class SeahillEngine {
     start() {
         if (this.running || this.disposed)
             return;
+        if (this.contextLost) {
+            this.resumeAfterContextLoss = true;
+            return;
+        }
         this.running = true;
         this.timer.reset();
         this.frameId = requestAnimationFrame(this.tick);
     }
     stop() {
         this.running = false;
+        this.resumeAfterContextLoss = false;
         cancelAnimationFrame(this.frameId);
         window.clearTimeout(this.frameId);
         if (this.pendingFence) {
@@ -384,11 +473,19 @@ export class SeahillEngine {
     handlePointerDown(e) {
         if (e.button !== 0 && e.pointerType === 'mouse')
             return;
+        if (e.pointerType === 'touch' && this.options.onTouchTap) {
+            this.touchStart = e.isPrimary ? { id: e.pointerId, x: e.clientX, y: e.clientY } : null;
+            return;
+        }
         const hit = this.pickInteractive(e);
         this.options.onPointerDown?.(hit);
     }
     handlePointerMove(e) {
-        if (e.pointerType !== 'mouse')
+        const touch = this.touchStart;
+        if (touch?.id === e.pointerId && Math.hypot(e.clientX - touch.x, e.clientY - touch.y) > 10) {
+            this.touchStart = null;
+        }
+        if (e.pointerType !== 'mouse' || !this.options.onPointerHover)
             return;
         const now = performance.now();
         if (now - this.lastHoverTime < 45)
@@ -408,6 +505,7 @@ export class SeahillEngine {
         this.camera.aspect = aspect;
         this.camera.updateProjectionMatrix();
         this.renderer.setSize(width, height, false);
+        this.refreshFrame();
         if (notify) {
             this.options.onResize?.(width, height, aspect);
         }
@@ -422,6 +520,9 @@ export class SeahillEngine {
         const canvas = this.renderer.domElement;
         canvas.removeEventListener('pointerdown', this.boundPointerDown);
         canvas.removeEventListener('pointermove', this.boundPointerMove);
+        canvas.removeEventListener('pointerup', this.boundTouchEnd);
+        canvas.removeEventListener('pointercancel', this.boundTouchEnd);
+        canvas.removeEventListener('lostpointercapture', this.boundTouchEnd);
         canvas.removeEventListener('webglcontextlost', this.boundContextLost);
         canvas.removeEventListener('webglcontextrestored', this.boundContextRestored);
         this.entities.forEach((entity) => {
@@ -446,3 +547,7 @@ export class SeahillEngine {
         }
     }
 }
+export { Announcer } from './announcer.js';
+export { BusyDialog } from './busy.js';
+export { GameAudio } from './audio.js';
+export { mountWorkflow } from './workflow.js';

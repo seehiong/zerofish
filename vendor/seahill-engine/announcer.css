@@ -1,0 +1,36 @@
+/* Override these tokens on .sh-announcer: --sh-announce-top, -bg, -text, -accent and -font. */
+.sh-announcer {
+  position: fixed;
+  inset: var(--sh-announce-top, 40%) 0 auto;
+  z-index: 40;
+  display: grid;
+  justify-items: center;
+  pointer-events: none;
+}
+.sh-announcement {
+  display: grid;
+  gap: 2px;
+  box-sizing: border-box;
+  max-width: calc(100vw - 32px);
+  padding: 12px 28px;
+  transform: translateY(-50%);
+  border: 2px solid var(--sh-announce-accent, #efbf8d);
+  border-radius: 14px;
+  background: var(--sh-announce-bg, #17191ff5);
+  color: var(--sh-announce-text, #fafafa);
+  box-shadow: 0 12px 40px #0008;
+  font-family: var(--sh-announce-font, system-ui, sans-serif);
+  text-align: center;
+  animation: sh-announce 2.5s both;
+}
+.sh-announcement > strong { color: var(--sh-announce-accent, #efbf8d); font-size: clamp(22px, 3.4vw, 34px); line-height: 1.15; }
+.sh-announcement > span { font-size: 16px; line-height: 1.35; }
+@keyframes sh-announce {
+  0% { opacity: 0; scale: .8; }
+  8% { opacity: 1; scale: 1.05; }
+  13%, 88% { opacity: 1; scale: 1; }
+  100% { opacity: 0; scale: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sh-announcement { animation: none; }
+}

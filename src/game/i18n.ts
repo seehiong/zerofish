@@ -31,6 +31,8 @@ export interface Translations {
   relaxed: string;
   normal: string;
   getReadyBanner: (seconds: number) => string;
+  reshuffledTitle: string;
+  reshuffledDetail: string;
   back: string;
   close: string;
   installApp: string;
@@ -179,6 +181,8 @@ const EN: Translations = {
   relaxed: 'Relaxed',
   normal: 'Normal',
   getReadyBanner: (seconds) => `Get Ready · ${seconds}s`,
+  reshuffledTitle: 'Board Reshuffled!',
+  reshuffledDetail: 'No moves were left',
   back: 'Back',
   close: 'Got It',
   installApp: 'Install App',
@@ -335,6 +339,8 @@ const ZH: Translations = {
   relaxed: '轻松',
   normal: '标准',
   getReadyBanner: (seconds) => `准备开始 · ${seconds} 秒`,
+  reshuffledTitle: '棋盘已重排！',
+  reshuffledDetail: '没有可用的走法了',
   back: '返回',
   close: '知道了',
   installApp: '安装应用',
@@ -617,8 +623,6 @@ export function formatBannerText(banner: HudBanner, lang: Language): string {
         return `消除成功！+1 防御 · 下一步：${pieceLabel}`;
       case 'pieceShift':
         return `走法切换：${pieceLabel}`;
-      case 'reshuffle':
-        return '无可用走法 — 棋盘已自动重排！';
       case 'shield':
         return `护盾抵挡攻击！（-${dmg} 防御）`;
       case 'damage':
@@ -654,8 +658,6 @@ export function formatBannerText(banner: HudBanner, lang: Language): string {
       return `Matched! +1 DEF · Next Move: ${pieceLabel}`;
     case 'pieceShift':
       return `Piece Shifted: ${pieceLabel}`;
-    case 'reshuffle':
-      return 'No Moves Left — Board Reshuffled!';
     case 'shield':
       return `Shield Absorbed Hit! (-${dmg} DEF)`;
     case 'damage':
